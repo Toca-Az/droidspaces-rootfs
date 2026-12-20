@@ -1,0 +1,11 @@
+Package: anland-niri-runtime
+Version: @VERSION@
+Section: x11
+Priority: optional
+Architecture: arm64
+Maintainer: Toca-Az <tocaaz@outlook.com>
+Depends: libc6, libpipewire-0.3-0t64 | libpipewire-0.3-0, libwayland-client0, libwayland-server0, libdrm2, libegl1, libgl1, xwayland, dbus, pipewire, pipewire-alsa, pipewire-pulse, wireplumber, xdg-desktop-portal, xdg-desktop-portal-gtk, wofi, waybar, kitty, dunst, swaybg, swaylock, wl-clipboard, grim, slurp, playerctl, python3, iproute2
+Description: Anland Wayland container runtime, shims, and minimal Niri desktop overlay
+ Provides the Anland container-side Wayland/PipeWire/Camera/Clipboard bridges,
+ input udev sync daemon, LD_PRELOAD compatibility shims, NTSYNC verifier,
+ and minimal Niri/Waybar/Wofi/Dunst desktop overlay for arm64 Debian 13 containers.

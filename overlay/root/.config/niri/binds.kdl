@@ -1,0 +1,166 @@
+binds {
+    Mod+Shift+Slash hotkey-overlay-title="显示快捷键面板" { show-hotkey-overlay; }
+
+    // Window & layout controls
+    Mod+w repeat=false hotkey-overlay-title="切换总览视图" { toggle-overview; }
+    Mod+shift+w hotkey-overlay-title="切换标签页显示" { toggle-column-tabbed-display; }
+    Mod+q repeat=false hotkey-overlay-title="关闭当前窗口" { close-window; }
+    Mod+Shift+V hotkey-overlay-title="切换窗口浮动/平铺" { toggle-window-floating; }
+
+    Mod+Return hotkey-overlay-title="打开终端 (kitty)" { spawn "/usr/local/bin/anland-run" "kitty"; }
+
+    // Launchers & Clipboard
+    Mod+d hotkey-overlay-title="打开应用启动器" { spawn-sh "~/.local/bin/launcher.sh"; }
+    Mod+space hotkey-overlay-title=null { spawn-sh "~/.local/bin/launcher.sh"; }
+    Mod+v hotkey-overlay-title="打开剪贴板历史" { spawn-sh "~/.local/bin/clipboard.sh"; }
+    Mod+p hotkey-overlay-title="打开电源菜单" { spawn-sh "~/.local/bin/powermenu.sh"; }
+
+    // Focus navigation
+    Mod+Left hotkey-overlay-title="聚焦窗口/列 (←↓↑→ / HJKL)" { focus-column-left; }
+    Mod+Down hotkey-overlay-title=null { focus-window-down; }
+    Mod+Up hotkey-overlay-title=null { focus-window-up; }
+    Mod+Right hotkey-overlay-title=null { focus-column-right; }
+    Mod+H hotkey-overlay-title=null { focus-column-left; }
+    Mod+J hotkey-overlay-title=null { focus-window-down; }
+    Mod+K hotkey-overlay-title=null { focus-window-up; }
+    Mod+L hotkey-overlay-title=null { focus-column-right; }
+    
+    // Boundary focus
+    Mod+Home hotkey-overlay-title="聚焦首/末列 (Home / End)" { focus-column-first; }
+    Mod+End hotkey-overlay-title=null { focus-column-last; }
+
+    // Focus monitor
+    Mod+ctrl+Left hotkey-overlay-title="切换显示器 (Ctrl + ←↓↑→)" { focus-monitor-left; }
+    Mod+ctrl+Down hotkey-overlay-title=null { focus-monitor-down; }
+    Mod+ctrl+Up hotkey-overlay-title=null { focus-monitor-up; }
+    Mod+ctrl+Right hotkey-overlay-title=null { focus-monitor-right; }
+    Mod+ctrl+H hotkey-overlay-title=null { focus-monitor-left; }
+    Mod+ctrl+J hotkey-overlay-title=null { focus-monitor-down; }
+    Mod+ctrl+K hotkey-overlay-title=null { focus-monitor-up; }
+    Mod+ctrl+L hotkey-overlay-title=null { focus-monitor-right; }
+
+    // Move within workspace
+    Mod+shift+Left hotkey-overlay-title="移动窗口/列 (Shift + ←↓↑→)" { move-column-left; }
+    Mod+shift+Down hotkey-overlay-title=null { move-window-down; }
+    Mod+shift+Up hotkey-overlay-title=null { move-window-up; }
+    Mod+shift+Right hotkey-overlay-title=null { move-column-right; }
+    Mod+shift+H hotkey-overlay-title=null { move-column-left; }
+    Mod+shift+J hotkey-overlay-title=null { move-window-down; }
+    Mod+shift+K hotkey-overlay-title=null { move-window-up; }
+    Mod+shift+L hotkey-overlay-title=null { move-column-right; }
+
+    // Move to first/last
+    Mod+Ctrl+Home hotkey-overlay-title="移至首/末列 (Ctrl+Home/End)" { move-column-to-first; }
+    Mod+Ctrl+End hotkey-overlay-title=null { move-column-to-last; }
+
+    // Move column to monitor
+    Mod+Shift+Ctrl+Left hotkey-overlay-title="移至其他显示器 (Shift+Ctrl+←↓↑→)" { move-column-to-monitor-left; }
+    Mod+Shift+Ctrl+Down hotkey-overlay-title=null { move-column-to-monitor-down; }
+    Mod+Shift+Ctrl+Up hotkey-overlay-title=null { move-column-to-monitor-up; }
+    Mod+Shift+Ctrl+Right hotkey-overlay-title=null { move-column-to-monitor-right; }
+    Mod+Shift+Ctrl+H hotkey-overlay-title=null { move-column-to-monitor-left; }
+    Mod+Shift+Ctrl+J hotkey-overlay-title=null { move-column-to-monitor-down; }
+    Mod+Shift+Ctrl+K hotkey-overlay-title=null { move-column-to-monitor-up; }
+    Mod+Shift+Ctrl+L hotkey-overlay-title=null { move-column-to-monitor-right; }
+
+    // === Workspace Management ===
+    // Focus workspace
+    Mod+Page_Down hotkey-overlay-title="切换上/下工作区 (PgUp/PgDn/U/I)" { focus-workspace-down; }
+    Mod+Page_Up hotkey-overlay-title=null { focus-workspace-up; }
+    Mod+U hotkey-overlay-title=null { focus-workspace-down; }
+    Mod+I hotkey-overlay-title=null { focus-workspace-up; }
+
+    // Move column to workspace
+    Mod+Ctrl+Page_Down hotkey-overlay-title="移至上/下工作区 (Ctrl+PgUp/PgDn)" { move-column-to-workspace-down; }
+    Mod+Ctrl+Page_Up hotkey-overlay-title=null { move-column-to-workspace-up; }
+    Mod+Ctrl+U hotkey-overlay-title=null { move-column-to-workspace-down; }
+    Mod+Ctrl+I hotkey-overlay-title=null { move-column-to-workspace-up; }
+
+    // Move workspace itself
+    Mod+Shift+Page_Down hotkey-overlay-title="调整工作区顺序 (Shift+PgUp/PgDn)" { move-workspace-down; }
+    Mod+Shift+Page_Up hotkey-overlay-title=null { move-workspace-up; }
+    Mod+Shift+U hotkey-overlay-title=null { move-workspace-down; }
+    Mod+Shift+I hotkey-overlay-title=null { move-workspace-up; }
+
+    // Direct Workspace Selection (1-9)
+    Mod+1 hotkey-overlay-title="切换到工作区 1–9" { focus-workspace 1; }
+    Mod+2 hotkey-overlay-title=null { focus-workspace 2; }
+    Mod+3 hotkey-overlay-title=null { focus-workspace 3; }
+    Mod+4 hotkey-overlay-title=null { focus-workspace 4; }
+    Mod+5 hotkey-overlay-title=null { focus-workspace 5; }
+    Mod+6 hotkey-overlay-title=null { focus-workspace 6; }
+    Mod+7 hotkey-overlay-title=null { focus-workspace 7; }
+    Mod+8 hotkey-overlay-title=null { focus-workspace 8; }
+    Mod+9 hotkey-overlay-title=null { focus-workspace 9; }
+
+    // Move Column to Workspace (1-9)
+    Mod+shift+1 hotkey-overlay-title="将列移至工作区 1–9" { move-column-to-workspace 1; }
+    Mod+shift+2 hotkey-overlay-title=null { move-column-to-workspace 2; }
+    Mod+shift+3 hotkey-overlay-title=null { move-column-to-workspace 3; }
+    Mod+shift+4 hotkey-overlay-title=null { move-column-to-workspace 4; }
+    Mod+shift+5 hotkey-overlay-title=null { move-column-to-workspace 5; }
+    Mod+shift+6 hotkey-overlay-title=null { move-column-to-workspace 6; }
+    Mod+shift+7 hotkey-overlay-title=null { move-column-to-workspace 7; }
+    Mod+shift+8 hotkey-overlay-title=null { move-column-to-workspace 8; }
+    Mod+shift+9 hotkey-overlay-title=null { move-column-to-workspace 9; }
+
+    // Consume / Expel windows
+    Mod+BracketLeft hotkey-overlay-title="合并/移出左/右窗口 ([ / ])" { consume-or-expel-window-left; }
+    Mod+BracketRight hotkey-overlay-title=null { consume-or-expel-window-right; }
+    Mod+Comma hotkey-overlay-title="将窗口合并入当前列" { consume-window-into-column; }
+    Mod+Period hotkey-overlay-title="将窗口从当前列移出" { expel-window-from-column; }
+
+    // Sizing presets & modes
+    Mod+R hotkey-overlay-title="切换预设列宽" { switch-preset-column-width; }
+    Mod+Shift+R hotkey-overlay-title="切换预设窗口高度" { switch-preset-window-height; }
+    Mod+Ctrl+R hotkey-overlay-title="重置窗口高度" { reset-window-height; }
+    Mod+F hotkey-overlay-title="最大化当前列" { maximize-column; }
+    Mod+Shift+F hotkey-overlay-title="全屏当前窗口" { fullscreen-window; }
+    Mod+Ctrl+F hotkey-overlay-title="扩展列至可用宽度" { expand-column-to-available-width; }
+
+    // Manual size adjustments
+    Mod+Minus hotkey-overlay-title="调整列宽 (- / =)" { set-column-width "-5%"; }
+    Mod+Equal hotkey-overlay-title=null { set-column-width "+5%"; }
+    Mod+Shift+Minus hotkey-overlay-title="调整窗口高度 (Shift + - / =)" { set-window-height "-5%"; }
+    Mod+Shift+Equal hotkey-overlay-title=null { set-window-height "+5%"; }
+
+    // === Mouse Wheel Bindings ===
+    Mod+Alt+WheelScrollDown       cooldown-ms=50 hotkey-overlay-title="滚轮切换工作区 (Alt+滚轮)" { focus-workspace-down; }
+    Mod+Alt+WheelScrollUp         cooldown-ms=50 hotkey-overlay-title=null { focus-workspace-up; }
+    Mod+Shift+Alt+WheelScrollDown cooldown-ms=50 hotkey-overlay-title="滚轮移至工作区 (Shift+Alt+滚轮)" { move-column-to-workspace-down; }
+    Mod+Shift+Alt+WheelScrollUp   cooldown-ms=50 hotkey-overlay-title=null { move-column-to-workspace-up; }
+
+    Mod+WheelScrollDown     cooldown-ms=50 hotkey-overlay-title="滚轮切换列 (Mod+滚轮)" { focus-column-right; }
+    Mod+WheelScrollUp       cooldown-ms=50 hotkey-overlay-title=null { focus-column-left; }
+    Mod+Shift+WheelScrollDown cooldown-ms=50 hotkey-overlay-title="滚轮移动列 (Shift+滚轮)" { move-column-right; }
+    Mod+Shift+WheelScrollUp   cooldown-ms=50 hotkey-overlay-title=null { move-column-left; }
+
+    Mod+Ctrl+WheelScrollDown hotkey-overlay-title="滚轮缩放列宽 (Ctrl+滚轮)" { set-column-width "-5%"; }
+    Mod+Ctrl+WheelScrollUp hotkey-overlay-title=null { set-column-width "+5%"; }
+
+    // === Audio & Media Keys ===
+    XF86AudioPlay  allow-when-locked=true hotkey-overlay-title=null { spawn-sh "playerctl play-pause"; }
+    XF86AudioStop  allow-when-locked=true hotkey-overlay-title=null { spawn-sh "playerctl stop"; }
+    XF86AudioPrev  allow-when-locked=true hotkey-overlay-title=null { spawn-sh "playerctl previous"; }
+    XF86AudioNext  allow-when-locked=true hotkey-overlay-title=null { spawn-sh "playerctl next"; }
+
+    XF86AudioRaiseVolume allow-when-locked=true hotkey-overlay-title=null { spawn "~/.local/bin/dunstvol.sh" "up"; }
+    XF86AudioLowerVolume allow-when-locked=true hotkey-overlay-title=null { spawn "~/.local/bin/dunstvol.sh" "down"; }
+    XF86AudioMute allow-when-locked=true hotkey-overlay-title=null { spawn "~/.local/bin/dunstvol.sh" "mute"; }
+    XF86AudioMicMute allow-when-locked=true hotkey-overlay-title=null { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"; }
+
+    // Screenshot tools
+    Print hotkey-overlay-title=null { screenshot; }
+    Ctrl+Print hotkey-overlay-title=null { screenshot-screen; }
+    Alt+Print hotkey-overlay-title=null { screenshot-window; }
+    Mod+x hotkey-overlay-title="区域截图" { screenshot; }
+    Mod+shift+x hotkey-overlay-title="选区截图并复制到剪贴板" { spawn "sh" "-c" "grim -g \"$(slurp)\" - | wl-copy"; }
+
+    // Compatibility with original Debian13Base & Android HUD
+    Mod+T hotkey-overlay-title=null { spawn "/usr/local/bin/anland-run" "kitty"; }
+    Super+Q repeat=false hotkey-overlay-title=null { close-window; }
+    Super+O repeat=false hotkey-overlay-title=null { toggle-overview; }
+    Super+Left hotkey-overlay-title=null { focus-column-left; }
+    Super+Right hotkey-overlay-title=null { focus-column-right; }
+    Super+F hotkey-overlay-title=null { maximize-column; }
+}

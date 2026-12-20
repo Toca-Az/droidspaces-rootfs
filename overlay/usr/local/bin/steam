@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+
+if [ "$(id -u)" -eq 0 ]; then
+    exec /usr/local/bin/anland-run /usr/local/bin/steam "$@"
+fi
+
+CURRENT_USER=$(id -un)
+CURRENT_HOME=$(getent passwd "$CURRENT_USER" | cut -d: -f6)
+[ -n "$CURRENT_HOME" ] || CURRENT_HOME="${HOME:-/home/${CURRENT_USER}}"
+
+export USER="$CURRENT_USER"
+export HOME="$CURRENT_HOME"
+export TMPDIR=/tmp
+export XDG_RUNTIME_DIR="/tmp/runtime-${CURRENT_USER}"
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
+export DISPLAY="${DISPLAY:-:0}"
+
+if [ -S "${XDG_RUNTIME_DIR}/pulse/native" ]; then
+    export PULSE_SERVER="unix:${XDG_RUNTIME_DIR}/pulse/native"
+else
+    export PULSE_SERVER=unix:/run/user/1000/pulse/native
+fi
+export PIPEWIRE_RUNTIME_DIR=/tmp/pw-runtime
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-anland
+export STEAM_FORCE_DESKTOPUI=1
+unset LIBGL_ALWAYS_SOFTWARE
+export MESA_LOADER_DRIVER_OVERRIDE=zink
+export FD_KGSL_ENABLE_DMABUF=1
+export WINE_NTSYNC=1
+export PROTON_USE_NTSYNC=1
+export LD_PRELOAD="/usr/local/lib/libanland_steam_env.so${LD_PRELOAD:+:$LD_PRELOAD}"
+
+cd "$HOME/.local/share/Steam"
+exec "$HOME/.local/share/Steam/steamrtarm64/steam" "$@"

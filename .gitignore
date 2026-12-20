@@ -1,0 +1,14 @@
+build/
+dist/
+out/
+*.deb
+*.tar.gz
+*.tar.xz
+*.tar.zst
+*.o
+*.so
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+AGENTS.md

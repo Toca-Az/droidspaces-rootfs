@@ -1,0 +1,12 @@
+show=drun
+width=560
+lines=10
+prompt=󰀻  
+term=kitty
+allow_images=true
+image_size=24
+insensitive=true
+matching=fuzzy
+hide_scroll=true
+no_actions=true
+layer=overlay

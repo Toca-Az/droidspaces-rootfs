@@ -1,0 +1,36 @@
+recent-windows {
+    binds {
+        Mod+Tab         { next-window     scope="workspace"; }
+        Mod+Shift+Tab   { previous-window scope="workspace"; }
+    }
+}
+
+window-rule {
+    draw-border-with-background false
+}
+
+window-rule {
+    match app-id=r#"firefox$"# title="^Picture-in-Picture$"
+    open-floating true
+}
+
+window-rule {
+    match app-id="imv$"
+    open-floating true
+    default-column-width { fixed 1000; }
+    default-window-height { fixed 700; }
+}
+
+window-rule {
+    match app-id="midfloat$"
+    open-floating true
+    default-column-width { fixed 1300; }
+    default-window-height { fixed 950; }
+}
+
+window-rule {
+    match app-id="xdg-desktop-portal-gtk"
+    open-floating true
+    default-column-width { fixed 1000; }
+    default-window-height { fixed 700; }
+}

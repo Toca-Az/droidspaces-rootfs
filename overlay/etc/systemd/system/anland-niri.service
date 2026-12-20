@@ -1,0 +1,14 @@
+[Unit]
+Description=Anland Wayland Niri Desktop
+After=dbus.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/anland-niri-start.sh
+Restart=always
+RestartSec=2
+TimeoutStopSec=5s
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

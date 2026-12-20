@@ -1,0 +1,86 @@
+{
+    "layer": "top",
+    "position": "top",
+    "height": 34,
+    "spacing": 6,
+    "margin-top": 1,
+    "margin-bottom": 1,
+    "modules-left": [
+        "group/niri"
+    ],
+    "modules-center": [
+        "clock"
+    ],
+    "modules-right": [
+        "custom/recorder",
+        "custom/battery",
+        "group/hw",
+        "tray",
+        "custom/dunst",
+        "custom/bgmgr"
+    ],
+    "group/niri": {
+        "orientation": "horizontal",
+        "modules": [
+            "niri/workspaces",
+            "niri/window"
+        ]
+    },
+    "niri/workspaces": {
+        "on-click": "activate",
+        "all-outputs": true,
+        "format": "{icon}"
+    },
+    "niri/window": {
+        "format": "{}",
+        "max-length": 40,
+        "separate-outputs": true
+    },
+    "clock": {
+        "tooltip-format": "<big>{:%Y %B}</big>\n<tt><small>{calendar}</small></tt>",
+        "format": " {:%a, %d %b %H:%M}",
+        "tooltip": true
+    },
+    "group/hw": {
+        "orientation": "horizontal",
+        "modules": [
+            "custom/network"
+        ]
+    },
+    "custom/battery": {
+        "exec": "/root/.local/bin/battery.sh",
+        "interval": 10,
+        "format": "{}",
+        "tooltip": false
+    },
+    "tray": {
+        "icon-size": 18,
+        "spacing": 4,
+        "reverse-direction": false
+    },
+    "custom/dunst": {
+        "format": "{}",
+        "exec": "dunstctl is-paused | grep -q true && echo 'DND' || echo ''",
+        "signal": 8
+    },
+    "custom/recorder": {
+        "format": "Rec 󰑊",
+        "exec": "pgrep -x wf-recorder",
+        "signal": 9
+    },
+    "custom/network": {
+        "exec": "/root/.local/bin/network.sh",
+        "return-type": "json",
+        "format": "{}",
+        "tooltip": true
+    },
+    "custom/bgmgr": {
+        "exec": "/usr/local/bin/anland-bgmgr status",
+        "return-type": "json",
+        "interval": 10,
+        "signal": 10,
+        "format": "{}",
+        "tooltip": true,
+        "on-click": "/usr/local/bin/anland-bgmgr menu"
+    }
+}

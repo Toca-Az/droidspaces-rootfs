@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+
+exec /usr/local/share/anland/scripts/anland-runtime-setup.sh

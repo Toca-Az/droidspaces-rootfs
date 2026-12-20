@@ -1,0 +1,64 @@
+* {
+    font-family: "JetBrainsMono Nerd Font Propo", "Noto Sans CJK SC", sans-serif;
+    font-size: 16px;
+}
+
+window {
+    margin: 0px;
+    border: 1px solid #a3c9fe;
+    border-radius: 0px;
+    background-color: rgba(17, 20, 24, 0.90);
+}
+
+#outer-box {
+    margin: 0px;
+    padding: 14px 18px;
+    background-color: transparent;
+}
+
+#input {
+    margin: 0px 0px 8px 0px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 0px;
+    color: #e1e2e8;
+    background-color: rgba(255, 255, 255, 0.04);
+    outline: none;
+    box-shadow: none;
+}
+
+#input:focus {
+    border: none;
+    outline: none;
+    box-shadow: none;
+}
+
+#inner-box {
+    margin: 0px;
+    padding: 0px;
+    background-color: transparent;
+}
+
+#scroll {
+    margin: 0px;
+    border: none;
+}
+
+#text {
+    margin: 0px 6px;
+    color: #e1e2e8;
+}
+
+#entry {
+    padding: 6px 8px;
+    border-radius: 0px;
+    background-color: transparent;
+}
+
+#entry:selected {
+    background-color: #2b5481;
+}
+
+#entry:selected #text {
+    color: #ffffff;
+}
