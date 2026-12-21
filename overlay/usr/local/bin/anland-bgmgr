@@ -226,26 +226,75 @@ def read_proc_table():
     return table
 
 
-def collect_descendant_pids(root_pids, proc_table):
-    """Collect root_pids and their descendant/same-comm worker PIDs, excluding system daemons."""
+def collect_descendant_pids(root_pids, proc_table, stop_comms=None, include_helpers=False):
+    """Collect root_pids and their descendant PIDs, optionally stopping at sub-app boundaries."""
     children = {}
     for pid, (ppid, _) in proc_table.items():
         children.setdefault(ppid, []).append(pid)
 
+    stop_set = set(stop_comms) if stop_comms else set()
     result = set()
-    queue = [p for p in root_pids if p in proc_table and proc_table[p][1] not in IGNORE_COMMS]
+    queue = [p for p in root_pids if p in proc_table]
     while queue:
         cur = queue.pop()
-        if cur in result:
+        if cur in result or cur not in proc_table:
             continue
         _, comm = proc_table[cur]
-        if comm in IGNORE_COMMS:
+        if cur not in root_pids and comm in stop_set:
+            continue
+        if not include_helpers and comm in IGNORE_COMMS and cur not in root_pids:
             continue
         result.add(cur)
         for ch in children.get(cur, ()):
             if ch not in result:
                 queue.append(ch)
     return result
+
+
+def resolve_proxy_window_roots(app_id, proc_table):
+    """Resolve real process-tree root PIDs for XWayland windows owned by xwayland-satellite."""
+    aid_l = app_id.lower()
+    roots = set()
+    if aid_l == "steam":
+        for pid, (_, comm) in proc_table.items():
+            if comm.lower() == "steam":
+                roots.add(pid)
+        return roots
+
+    if aid_l.startswith("steam_app_"):
+        target_appid = aid_l[len("steam_app_"):]
+        needle = f"appid={target_appid}"
+        for comm_pref in ("reaper", "steam-launch-wr"):
+            for pid, (_, comm) in proc_table.items():
+                if comm != comm_pref:
+                    continue
+                try:
+                    with open(f"/proc/{pid}/cmdline", "rb") as f:
+                        cmd = f.read().decode("utf-8", errors="ignore").lower()
+                    if needle in cmd:
+                        roots.add(pid)
+                except OSError:
+                    continue
+            if roots:
+                return roots
+        # Fallback: match SteamAppId= in environ
+        env_needle = f"steamappid={target_appid}".encode()
+        for pid in proc_table:
+            try:
+                with open(f"/proc/{pid}/environ", "rb") as f:
+                    if env_needle in f.read().lower():
+                        roots.add(pid)
+            except OSError:
+                continue
+        return roots
+
+    if aid_l:
+        short = aid_l.split(".")[-1]
+        for pid, (_, comm) in proc_table.items():
+            cl = comm.lower()
+            if cl not in IGNORE_COMMS and (cl == aid_l or cl == short):
+                roots.add(pid)
+    return roots
 
 
 def _is_gui_background_pid(pid, comm, desktop_meta):
@@ -311,7 +360,10 @@ def collect_apps():
             if title:
                 grp["title"] = title
         if wpid:
-            grp["root_pids"].add(wpid)
+            if wpid in proc_table and proc_table[wpid][1] in IGNORE_COMMS and app_id:
+                grp["root_pids"].update(resolve_proxy_window_roots(app_id, proc_table))
+            else:
+                grp["root_pids"].add(wpid)
 
     apps = []
     covered_pids = set()
@@ -322,12 +374,20 @@ def collect_apps():
         comm_l = grp["comm"].lower()
         if aid_l == "steam" or comm_l == "steam":
             grp["title"] = "Steam"
-
-        pids = collect_descendant_pids(grp["root_pids"], proc_table)
-        if grp["comm"] and grp["comm"] not in IGNORE_COMMS:
-            for p, (_, c) in proc_table.items():
-                if c == grp["comm"]:
-                    pids.add(p)
+            pids = collect_descendant_pids(
+                grp["root_pids"],
+                proc_table,
+                stop_comms=("steam-launch-wr", "reaper"),
+                include_helpers=True,
+            )
+        elif aid_l.startswith("steam_app_"):
+            pids = collect_descendant_pids(grp["root_pids"], proc_table, include_helpers=True)
+        else:
+            pids = collect_descendant_pids(grp["root_pids"], proc_table)
+            if grp["comm"] and grp["comm"] not in IGNORE_COMMS:
+                for p, (_, c) in proc_table.items():
+                    if c == grp["comm"]:
+                        pids.add(p)
 
         covered_pids.update(pids)
         if comm_l:
@@ -360,8 +420,8 @@ def collect_apps():
             "desktop_exec": d_info.get("exec", ""),
         })
 
-    # Second pass: discover GUI applications running in the background without visible windows
-    bg_groups = {}
+    # Second pass: discover background windowless GUI processes and fold by ancestor tree
+    bg_candidates = {}
     for pid, (ppid, comm) in proc_table.items():
         if pid in covered_pids or pid <= 2 or ppid == 2:
             continue
@@ -370,24 +430,34 @@ def collect_apps():
         comm_l = comm.lower()
         if comm_l in covered_comms:
             continue
-        # Skip child helpers whose ancestor is already covered
-        cur_p = ppid
-        ancestor_covered = False
-        for _ in range(16):
-            if cur_p in covered_pids:
-                ancestor_covered = True
+        if _is_gui_background_pid(pid, comm, desktop_meta):
+            bg_candidates[pid] = comm
+
+    bg_groups = {}
+    for pid, comm in bg_candidates.items():
+        cur_p = proc_table[pid][0]
+        has_covered_or_cand_ancestor = False
+        for _ in range(24):
+            if cur_p in covered_pids or cur_p in bg_candidates:
+                has_covered_or_cand_ancestor = True
                 break
             if cur_p not in proc_table or cur_p <= 1:
                 break
             cur_p = proc_table[cur_p][0]
-        if ancestor_covered:
+        if has_covered_or_cand_ancestor:
             continue
-        if not _is_gui_background_pid(pid, comm, desktop_meta):
-            continue
-        bg_groups.setdefault(comm_l, {"comm": comm, "pids": set()})["pids"].add(pid)
+        bg_groups.setdefault(comm.lower(), {"comm": comm, "pids": set()})["pids"].add(pid)
 
     for comm_l, bgrp in bg_groups.items():
-        pids = collect_descendant_pids(bgrp["pids"], proc_table)
+        if comm_l == "steam":
+            pids = collect_descendant_pids(
+                bgrp["pids"],
+                proc_table,
+                stop_comms=("steam-launch-wr", "reaper"),
+                include_helpers=True,
+            )
+        else:
+            pids = collect_descendant_pids(bgrp["pids"], proc_table, include_helpers=True)
         for p, (_, c) in proc_table.items():
             if c.lower() == comm_l:
                 pids.add(p)
