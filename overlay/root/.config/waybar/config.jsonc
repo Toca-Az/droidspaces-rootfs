@@ -1,8 +1,8 @@
 {
     "layer": "top",
     "position": "top",
-    "height": 34,
-    "spacing": 6,
+    "height": 42,
+    "spacing": 8,
     "margin-top": 1,
     "margin-bottom": 1,
     "modules-left": [
@@ -54,8 +54,8 @@
         "tooltip": false
     },
     "tray": {
-        "icon-size": 18,
-        "spacing": 4,
+        "icon-size": 22,
+        "spacing": 8,
         "reverse-direction": false
     },
     "custom/dunst": {

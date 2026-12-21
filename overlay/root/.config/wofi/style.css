@@ -1,6 +1,6 @@
 * {
     font-family: "JetBrainsMono Nerd Font Propo", "Noto Sans CJK SC", sans-serif;
-    font-size: 16px;
+    font-size: 18px;
 }
 
 window {
@@ -17,8 +17,8 @@ window {
 }
 
 #input {
-    margin: 0px 0px 8px 0px;
-    padding: 8px 10px;
+    margin: 0px 0px 10px 0px;
+    padding: 12px 14px;
     border: none;
     border-radius: 0px;
     color: #e1e2e8;
@@ -50,7 +50,8 @@ window {
 }
 
 #entry {
-    padding: 6px 8px;
+    padding: 12px 14px;
+    min-height: 44px;
     border-radius: 0px;
     background-color: transparent;
 }

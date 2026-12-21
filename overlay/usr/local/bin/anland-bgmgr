@@ -415,7 +415,238 @@ def kill_app(app, force=False):
     subprocess.run(["pkill", "-RTMIN+10", "waybar"], stderr=subprocess.DEVNULL)
 
 
+def _try_toggle_existing_gtk():
+    pid_file = "/tmp/anland-bgmgr-ui.pid"
+    if os.path.exists(pid_file):
+        try:
+            old_pid = int(open(pid_file).read().strip())
+            if old_pid != os.getpid():
+                os.kill(old_pid, signal.SIGTERM)
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def cmd_menu_gtk():
+    try:
+        import gi
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import Gdk, GLib, Gtk
+    except Exception:
+        return False
+
+    if _try_toggle_existing_gtk():
+        return True
+
+    pid_file = "/tmp/anland-bgmgr-ui.pid"
+    try:
+        with open(pid_file, "w") as f:
+            f.write(str(os.getpid()))
+    except OSError:
+        pass
+
+    css = b"""
+    window {
+        background-color: rgba(17, 20, 24, 0.95);
+        color: #e1e2e8;
+        border: 1px solid #a3c9fe;
+    }
+    .header-bar {
+        padding: 12px 16px;
+        border-bottom: 1px solid rgba(163, 201, 254, 0.2);
+    }
+    .header-title {
+        font-size: 18px;
+        font-weight: bold;
+        color: #e1e2e8;
+    }
+    .app-card {
+        background-color: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 8px;
+        padding: 10px 14px;
+        margin: 4px 12px;
+    }
+    .app-title {
+        font-size: 16px;
+        font-weight: bold;
+        color: #ffffff;
+    }
+    .app-meta {
+        font-size: 13px;
+        color: #9aa5b4;
+    }
+    button.touch-btn {
+        min-height: 40px;
+        min-width: 68px;
+        padding: 6px 14px;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: bold;
+        background-image: none;
+        background-color: rgba(255, 255, 255, 0.09);
+        color: #e1e2e8;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    button.touch-btn:hover, button.touch-btn:active {
+        background-color: rgba(255, 255, 255, 0.18);
+    }
+    button.btn-focus {
+        background-color: #2b5481;
+        border-color: #4b7fb8;
+        color: #ffffff;
+    }
+    button.btn-kill {
+        background-color: rgba(211, 47, 47, 0.35);
+        border-color: rgba(244, 67, 54, 0.6);
+        color: #ffb4ab;
+    }
+    button.btn-icon {
+        min-height: 38px;
+        min-width: 38px;
+        padding: 4px 10px;
+    }
+    """
+    provider = Gtk.CssProvider()
+    provider.load_from_data(css)
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+    )
+
+    win = Gtk.Window(title="Anland GUI Manager")
+    win.set_wmclass("anland-bgmgr", "anland-bgmgr")
+    win.set_default_size(640, 480)
+    win.set_size_request(520, 260)
+    win.set_position(Gtk.WindowPosition.CENTER)
+    win.set_decorated(False)
+    win.set_keep_above(True)
+
+    root_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+    win.add(root_box)
+
+    header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+    header.get_style_context().add_class("header-bar")
+    title_lbl = Gtk.Label(label="GUI 应用管理")
+    title_lbl.get_style_context().add_class("header-title")
+    title_lbl.set_xalign(0.0)
+    header.pack_start(title_lbl, True, True, 0)
+
+    refresh_btn = Gtk.Button(label="刷新")
+    refresh_btn.get_style_context().add_class("touch-btn")
+    close_win_btn = Gtk.Button(label="✕")
+    close_win_btn.get_style_context().add_class("touch-btn")
+    close_win_btn.get_style_context().add_class("btn-icon")
+    header.pack_end(close_win_btn, False, False, 0)
+    header.pack_end(refresh_btn, False, False, 0)
+    root_box.pack_start(header, False, False, 0)
+
+    scrolled = Gtk.ScrolledWindow()
+    scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    scrolled.set_kinetic_scrolling(True)
+    list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    list_box.set_margin_top(8)
+    list_box.set_margin_bottom(10)
+    scrolled.add(list_box)
+    root_box.pack_start(scrolled, True, True, 0)
+
+    icon_theme = Gtk.IconTheme.get_default()
+
+    def build_icon(icon_name):
+        if icon_name and os.path.isabs(icon_name) and os.path.exists(icon_name):
+            return Gtk.Image.new_from_file(icon_name)
+        if icon_name and icon_theme.has_icon(icon_name):
+            return Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.DND)
+        return Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DND)
+
+    def populate():
+        for child in list_box.get_children():
+            list_box.remove(child)
+        apps = collect_apps()
+        title_lbl.set_text(f"GUI 应用管理 ({len(apps)})")
+        if not apps:
+            empty_lbl = Gtk.Label(label="当前没有运行中的 GUI 应用")
+            empty_lbl.get_style_context().add_class("app-meta")
+            empty_lbl.set_margin_top(48)
+            empty_lbl.set_margin_bottom(48)
+            list_box.pack_start(empty_lbl, False, False, 0)
+        else:
+            for app in apps:
+                card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+                card.get_style_context().add_class("app-card")
+
+                img = build_icon(app["icon"])
+                img.set_pixel_size(36)
+                card.pack_start(img, False, False, 0)
+
+                info_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                t_lbl = Gtk.Label(label=app["title"])
+                t_lbl.get_style_context().add_class("app-title")
+                t_lbl.set_xalign(0.0)
+                t_lbl.set_ellipsize(3)  # Pango.EllipsizeMode.END
+                tag = f"{app['win_count']} 个窗口" if app["win_count"] > 1 else "1 个窗口"
+                mem = f" · {app['rss']} MB" if app["rss"] > 0 else ""
+                m_lbl = Gtk.Label(label=f"{tag}{mem}")
+                m_lbl.get_style_context().add_class("app-meta")
+                m_lbl.set_xalign(0.0)
+                info_box.pack_start(t_lbl, False, False, 0)
+                info_box.pack_start(m_lbl, False, False, 0)
+                card.pack_start(info_box, True, True, 0)
+
+                btn_focus = Gtk.Button(label="切换")
+                btn_focus.get_style_context().add_class("touch-btn")
+                btn_focus.get_style_context().add_class("btn-focus")
+                btn_focus.connect("clicked", lambda _b, a=app: (focus_app(a), Gtk.main_quit()))
+
+                btn_close = Gtk.Button(label="关闭")
+                btn_close.get_style_context().add_class("touch-btn")
+                btn_close.connect(
+                    "clicked",
+                    lambda _b, a=app: (kill_app(a, force=False), GLib.timeout_add(300, lambda: (populate(), False)[1])),
+                )
+
+                btn_kill = Gtk.Button(label="强杀")
+                btn_kill.get_style_context().add_class("touch-btn")
+                btn_kill.get_style_context().add_class("btn-kill")
+                btn_kill.connect(
+                    "clicked",
+                    lambda _b, a=app: (kill_app(a, force=True), GLib.timeout_add(300, lambda: (populate(), False)[1])),
+                )
+
+                card.pack_end(btn_kill, False, False, 0)
+                card.pack_end(btn_close, False, False, 0)
+                card.pack_end(btn_focus, False, False, 0)
+                list_box.pack_start(card, False, False, 0)
+        list_box.show_all()
+
+    def on_key(_w, ev):
+        if ev.keyval == Gdk.KEY_Escape:
+            Gtk.main_quit()
+            return True
+        return False
+
+    refresh_btn.connect("clicked", lambda _b: populate())
+    close_win_btn.connect("clicked", lambda _b: Gtk.main_quit())
+    win.connect("key-press-event", on_key)
+    win.connect("destroy", lambda _w: Gtk.main_quit())
+    signal.signal(signal.SIGTERM, lambda *_args: GLib.idle_add(Gtk.main_quit))
+
+    populate()
+    win.show_all()
+    try:
+        Gtk.main()
+    finally:
+        try:
+            if os.path.exists(pid_file) and open(pid_file).read().strip() == str(os.getpid()):
+                os.remove(pid_file)
+        except OSError:
+            pass
+    return True
+
+
 def cmd_menu():
+    if cmd_menu_gtk():
+        return
     if subprocess.run(["pkill", "-x", "wofi"], stderr=subprocess.DEVNULL).returncode == 0:
         return
     while True:

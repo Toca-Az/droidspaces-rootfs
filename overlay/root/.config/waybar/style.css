@@ -1,6 +1,6 @@
 * {
     font-family: "JetBrainsMono Nerd Font Propo", "JetBrains Mono", "Symbols Nerd Font", "Font Awesome 6 Free", "FontAwesome", monospace;
-    font-size: 15px;
+    font-size: 16px;
     border: none;
     border-radius: 0;
     min-height: 0;
@@ -50,10 +50,11 @@ window#waybar.hidden {
     background-color: transparent;
 }
 
+#custom-bgmgr,
 #custom-spotify,
 #custom-weather,
 #custom-steam {
-    padding: 0 4px;
+    padding: 0 10px;
 }
 /* ===== WORKSPACES ===== */
 #workspaces {
@@ -61,7 +62,8 @@ window#waybar.hidden {
 }
 
 #workspaces button {
-    padding: 0 8px;
+    padding: 0 12px;
+    min-width: 38px;
     color: @primary;
     background-color: transparent;
     box-shadow: none;
