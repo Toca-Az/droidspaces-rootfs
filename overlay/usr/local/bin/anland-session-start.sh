@@ -238,7 +238,7 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
             fi
             if [ -S "${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" ] && \
                { [ -z "$CLIP_PID" ] || ! kill -0 "$CLIP_PID" 2>/dev/null; }; then
-                XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-1 "ANLAND_CLIPBOARD_SOCKET=${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" \
+                XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-1 ANLAND_CLIPBOARD_SOCKET="${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" \
                     /usr/local/bin/anland-clipboard-bridge </dev/null >/tmp/anland-clip.log 2>&1 9>&- &
                 CLIP_PID=$!
             fi
