@@ -28,75 +28,25 @@ fi
 
 ANLAND_COMPOSITOR="${ANLAND_COMPOSITOR:-niri}"
 
-resolve_compositor_profile() {
-    case "$ANLAND_COMPOSITOR" in
-        niri)
-            DEFAULT_BIN="/usr/local/bin/niri"
-            [ -x "$DEFAULT_BIN" ] || DEFAULT_BIN="$(command -v niri 2>/dev/null || echo /usr/local/bin/niri)"
-            DEFAULT_ARGS=""
-            DEFAULT_ENV="FD_MESA_DEBUG=sysmem"
-            DEFAULT_PRELOAD="/usr/local/lib/libanland_niri_env_isolate.so:/usr/local/lib/libanland_dmabuf_preload.so"
-            DEFAULT_DESKTOP="gtk"
-            DEFAULT_LOG="/tmp/niri.log"
-            DEFAULT_XSAT="0"
-            ;;
-        kde)
-            DEFAULT_BIN="$(command -v kwin_wayland 2>/dev/null || echo /usr/bin/kwin_wayland)"
-            DEFAULT_ARGS="--socket wayland-1 --wayland-display wayland-0 --xwayland --exit-with-session=/usr/bin/plasmashell"
-            DEFAULT_ENV="QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=kde KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 KWIN_COMPOSE=O2ES KWIN_FORCE_SW_CURSOR=1"
-            DEFAULT_PRELOAD="/usr/local/lib/libanland_dmabuf_preload.so"
-            DEFAULT_DESKTOP="KDE"
-            DEFAULT_LOG="/tmp/kwin.log"
-            DEFAULT_XSAT="0"
-            ;;
-        hyprland)
-            DEFAULT_BIN="$(command -v Hyprland 2>/dev/null || command -v start-hyprland 2>/dev/null || echo /usr/bin/Hyprland)"
-            DEFAULT_ARGS=""
-            DEFAULT_ENV="FD_MESA_DEBUG=sysmem"
-            DEFAULT_PRELOAD="/usr/local/lib/libanland_niri_env_isolate.so:/usr/local/lib/libanland_dmabuf_preload.so"
-            DEFAULT_DESKTOP="Hyprland"
-            DEFAULT_LOG="/tmp/hyprland.log"
-            DEFAULT_XSAT="0"
-            ;;
-        sway)
-            DEFAULT_BIN="$(command -v sway 2>/dev/null || echo /usr/bin/sway)"
-            DEFAULT_ARGS=""
-            DEFAULT_ENV="WLR_RENDERER=gles2"
-            DEFAULT_PRELOAD="/usr/local/lib/libanland_dmabuf_preload.so"
-            DEFAULT_DESKTOP="sway"
-            DEFAULT_LOG="/tmp/sway.log"
-            DEFAULT_XSAT="0"
-            ;;
-        labwc)
-            DEFAULT_BIN="$(command -v labwc 2>/dev/null || echo /usr/bin/labwc)"
-            DEFAULT_ARGS=""
-            DEFAULT_ENV="WLR_RENDERER=gles2"
-            DEFAULT_PRELOAD="/usr/local/lib/libanland_dmabuf_preload.so"
-            DEFAULT_DESKTOP="wlroots"
-            DEFAULT_LOG="/tmp/labwc.log"
-            DEFAULT_XSAT="0"
-            ;;
-        custom|*)
-            DEFAULT_BIN=""
-            DEFAULT_ARGS=""
-            DEFAULT_ENV=""
-            DEFAULT_PRELOAD="/usr/local/lib/libanland_dmabuf_preload.so"
-            DEFAULT_DESKTOP="wayland"
-            DEFAULT_LOG="/tmp/compositor.log"
-            DEFAULT_XSAT="0"
-            ;;
-    esac
+if [ -f "/etc/anland/profiles/${ANLAND_COMPOSITOR}.conf" ]; then
+    # shellcheck source=/dev/null
+    . "/etc/anland/profiles/${ANLAND_COMPOSITOR}.conf"
+fi
 
-    COMP_BIN="${ANLAND_COMPOSITOR_BIN:-$DEFAULT_BIN}"
-    COMP_ARGS="${ANLAND_COMPOSITOR_ARGS:-$DEFAULT_ARGS}"
-    COMP_ENV="${ANLAND_COMPOSITOR_ENV:-$DEFAULT_ENV}"
-    COMP_PRELOAD="${ANLAND_COMPOSITOR_PRELOAD:-$DEFAULT_PRELOAD}"
-    COMP_DESKTOP="${ANLAND_XDG_CURRENT_DESKTOP:-$DEFAULT_DESKTOP}"
-    COMP_LOG="${ANLAND_COMPOSITOR_LOG:-$DEFAULT_LOG}"
-    NEED_XSAT="${ANLAND_NEED_XWAYLAND_SATELLITE:-$DEFAULT_XSAT}"
-}
+# Re-source compositor.conf so user overrides take precedence over profile defaults.
+if [ -f /etc/anland/compositor.conf ]; then
+    # shellcheck source=/dev/null
+    . /etc/anland/compositor.conf
+fi
 
-resolve_compositor_profile
+COMP_BIN="${ANLAND_COMPOSITOR_BIN:-}"
+COMP_ARGS="${ANLAND_COMPOSITOR_ARGS:-}"
+COMP_ENV="${ANLAND_COMPOSITOR_ENV:-}"
+COMP_PRELOAD="${ANLAND_COMPOSITOR_PRELOAD:-/usr/local/lib/libanland_dmabuf_preload.so}"
+COMP_DESKTOP="${ANLAND_XDG_CURRENT_DESKTOP:-wayland}"
+COMP_LOG="${ANLAND_COMPOSITOR_LOG:-/tmp/compositor.log}"
+NEED_XSAT="${ANLAND_NEED_XWAYLAND_SATELLITE:-0}"
+
 export XDG_CURRENT_DESKTOP="$COMP_DESKTOP"
 
 COMP_PID=""

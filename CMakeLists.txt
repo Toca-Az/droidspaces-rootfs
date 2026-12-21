@@ -162,6 +162,10 @@ install(FILES
     DESTINATION etc/anland
 )
 
+install(DIRECTORY overlay/etc/anland/profiles/
+    DESTINATION etc/anland/profiles
+)
+
 install(FILES
     overlay/etc/profile.d/anland-env.sh
     DESTINATION etc/profile.d

@@ -31,7 +31,7 @@ for f in "$STAGE_DIR"/usr/local/bin/* "$STAGE_DIR"/root/.local/bin/* "$STAGE_DIR
         sed -i 's/\r$//' "$f"
     fi
 done
-sed -i 's/\r$//' "$STAGE_DIR"/etc/profile.d/* "$STAGE_DIR"/etc/systemd/system/* "$STAGE_DIR"/etc/anland/* 2>/dev/null || true
+sed -i 's/\r$//' "$STAGE_DIR"/etc/profile.d/* "$STAGE_DIR"/etc/systemd/system/* "$STAGE_DIR"/etc/anland/*.conf "$STAGE_DIR"/etc/anland/profiles/* 2>/dev/null || true
 
 # Build rootfs overlay tarball
 TAR_PATH="${OUT_DIR}/anland-niri-runtime_${VERSION}_arm64.tar.gz"
