@@ -542,6 +542,10 @@ def cmd_menu_gtk():
         if GtkLayerShell.is_supported():
             GtkLayerShell.init_for_window(win)
             GtkLayerShell.set_layer(win, GtkLayerShell.Layer.OVERLAY)
+            GtkLayerShell.set_anchor(win, GtkLayerShell.Edge.TOP, True)
+            GtkLayerShell.set_anchor(win, GtkLayerShell.Edge.RIGHT, True)
+            GtkLayerShell.set_margin(win, GtkLayerShell.Edge.TOP, 48)
+            GtkLayerShell.set_margin(win, GtkLayerShell.Edge.RIGHT, 12)
             GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.ON_DEMAND)
             GtkLayerShell.set_namespace(win, "anland-bgmgr")
             use_layer_shell = True
