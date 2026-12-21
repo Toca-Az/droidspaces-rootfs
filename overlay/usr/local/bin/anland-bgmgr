@@ -1,10 +1,12 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 import glob
 import json
 import os
 import signal
 import subprocess
 import sys
+
+os.environ["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:" + os.environ.get("PATH", "")
 
 IGNORE_COMMS = {
     "bash", "sh", "zsh", "dash", "fish", "dbus-daemon", "runuser",
@@ -294,7 +296,7 @@ def collect_apps():
 def cmd_status():
     apps = collect_apps()
     if not apps:
-        print(json.dumps({"text": "󰀻 0", "tooltip": "无运行中的 GUI 应用", "class": "empty"}, ensure_ascii=False))
+        print(json.dumps({"text": "⊞ 0", "tooltip": "无运行中的 GUI 应用", "class": "empty"}, ensure_ascii=False))
         return
     lines = []
     for a in apps:
@@ -304,7 +306,7 @@ def cmd_status():
         else:
             lines.append(f"{a['title']} [{detail}]")
     print(json.dumps({
-        "text": f"󰀻 {len(apps)}",
+        "text": f"⊞ {len(apps)}",
         "tooltip": "\n".join(lines),
         "class": "active",
     }, ensure_ascii=False))
