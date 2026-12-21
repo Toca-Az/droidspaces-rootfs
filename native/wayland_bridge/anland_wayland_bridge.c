@@ -298,6 +298,7 @@ int main(int argc, char **argv)
     b.enable_camera = true;
 
     const char *xdg = getenv("XDG_RUNTIME_DIR");
+    if (!xdg || xdg[0] == '\0') xdg = getenv("ANLAND_HOST_RUNTIME_DIR");
     snprintf(b.runtime_dir, sizeof(b.runtime_dir), "%s",
              (xdg && xdg[0] != '\0') ? xdg : "/run/user/1000");
 

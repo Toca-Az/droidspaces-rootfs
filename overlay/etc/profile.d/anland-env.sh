@@ -7,12 +7,13 @@ if [ ! -d "$XDG_RUNTIME_DIR" ]; then
     mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
     chmod 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 fi
+_anland_host_rt="${ANLAND_HOST_RUNTIME_DIR:-/run/user/1000}"
 for _anland_pair in \
-    "wayland-1:/run/user/1000/wayland-1" \
-    "pulse:/run/user/1000/pulse" \
+    "wayland-1:${_anland_host_rt}/wayland-1" \
+    "pulse:${_anland_host_rt}/pulse" \
     "pipewire-0:/tmp/pw-runtime/pipewire-0" \
     "pipewire-0-manager:/tmp/pw-runtime/pipewire-0-manager" \
-    "anland-clipboard.sock:/run/user/1000/anland-clipboard.sock"
+    "anland-clipboard.sock:${_anland_host_rt}/anland-clipboard.sock"
 do
     _anland_name="${_anland_pair%%:*}"
     _anland_target="${_anland_pair#*:}"
@@ -22,7 +23,12 @@ do
 done
 unset _anland_pair _anland_name _anland_target
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
-export PULSE_SERVER=unix:/run/user/1000/pulse/native
+if [ -S "${XDG_RUNTIME_DIR}/pulse/native" ]; then
+    export PULSE_SERVER="unix:${XDG_RUNTIME_DIR}/pulse/native"
+else
+    export PULSE_SERVER="unix:${_anland_host_rt}/pulse/native"
+fi
+unset _anland_host_rt
 export PIPEWIRE_RUNTIME_DIR=/tmp/pw-runtime
 export DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-anland
 export MOZ_ENABLE_WAYLAND=1

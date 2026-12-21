@@ -578,7 +578,14 @@ int main(int argc, char **argv) {
     const char *wl_name = getenv("WAYLAND_DISPLAY");
     if (!wl_name || wl_name[0] == '\0') wl_name = "wayland-1";
     const char *sock_path = getenv("ANLAND_CLIPBOARD_SOCKET");
-    if (!sock_path || sock_path[0] == '\0') sock_path = "/run/user/1000/anland-clipboard.sock";
+    char sock_buf[256];
+    if (!sock_path || sock_path[0] == '\0') {
+        const char *rt = getenv("ANLAND_HOST_RUNTIME_DIR");
+        if (!rt || rt[0] == '\0') rt = getenv("XDG_RUNTIME_DIR");
+        if (!rt || rt[0] == '\0') rt = "/run/user/1000";
+        snprintf(sock_buf, sizeof(sock_buf), "%s/anland-clipboard.sock", rt);
+        sock_path = sock_buf;
+    }
 
     struct app_state st;
     memset(&st, 0, sizeof(st));

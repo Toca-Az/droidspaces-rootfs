@@ -12,7 +12,8 @@ export TMPDIR=/tmp
 export SHELL=/bin/bash
 export XDG_RUNTIME_DIR=/tmp/runtime-root
 export PIPEWIRE_RUNTIME_DIR=/tmp/pw-runtime
-export PULSE_SERVER=unix:/run/user/1000/pulse/native
+export ANLAND_HOST_RUNTIME_DIR="${ANLAND_HOST_RUNTIME_DIR:-/run/user/1000}"
+export PULSE_SERVER="unix:${ANLAND_HOST_RUNTIME_DIR}/pulse/native"
 export WAYLAND_DISPLAY=wayland-1
 export MESA_LOADER_DRIVER_OVERRIDE=kgsl
 export FD_KGSL_ENABLE_DMABUF=1
@@ -126,20 +127,20 @@ setup_user_runtime_dir() {
     chmod 0700 "$rdir" 2>/dev/null || true
     chown "${uid_val}:${gid_val}" "$rdir" 2>/dev/null || true
     if [ "$user_name" = "root" ]; then
-        ln -sfn /run/user/1000/wayland-0 "${rdir}/wayland-0"
-        ln -sfn /run/user/1000/wayland-0.alloc "${rdir}/wayland-0.alloc"
+        ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/wayland-0" "${rdir}/wayland-0"
+        ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/wayland-0.alloc" "${rdir}/wayland-0.alloc"
     else
-        ln -sfn /run/user/1000/wayland-1 "${rdir}/wayland-1"
+        ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" "${rdir}/wayland-1"
     fi
-    ln -sfn /run/user/1000/pulse "${rdir}/pulse"
+    ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/pulse" "${rdir}/pulse"
     ln -sfn /tmp/pw-runtime/pipewire-0 "${rdir}/pipewire-0"
     ln -sfn /tmp/pw-runtime/pipewire-0-manager "${rdir}/pipewire-0-manager"
-    ln -sfn /run/user/1000/anland-clipboard.sock "${rdir}/anland-clipboard.sock"
+    ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" "${rdir}/anland-clipboard.sock"
 }
 
 sync_runtime_permissions() {
     chmod 0755 /tmp/pw-runtime 2>/dev/null || true
-    chmod 0777 /run/user/1000/wayland-1 /tmp/.X11-unix/X0 /tmp/pw-runtime/pipewire-0* 2>/dev/null || true
+    chmod 0777 "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" /tmp/.X11-unix/X0 /tmp/pw-runtime/pipewire-0* 2>/dev/null || true
     if command -v xhost >/dev/null 2>&1 && [ -S /tmp/.X11-unix/X0 ]; then
         DISPLAY=:0 xhost +local: >/dev/null 2>&1 || true
     fi
@@ -170,7 +171,7 @@ ensure_session_services() {
     fi
     sync_runtime_permissions
     if ! pgrep -f "^/usr/local/bin/anland-wayland-bridge" >/dev/null 2>&1; then
-        /usr/local/bin/anland-wayland-bridge --runtime-dir /run/user/1000 </dev/null >/tmp/anland-bridge.log 2>&1 9>&- &
+        /usr/local/bin/anland-wayland-bridge --runtime-dir "${ANLAND_HOST_RUNTIME_DIR}" </dev/null >/tmp/anland-bridge.log 2>&1 9>&- &
     fi
     if [ -x /usr/local/bin/anland-input-udev-sync ] && ! pgrep -f "^/usr/local/bin/anland-input-udev-sync" >/dev/null 2>&1; then
         /usr/local/bin/anland-input-udev-sync </dev/null >/tmp/anland-udev-sync.log 2>&1 9>&- &
@@ -199,7 +200,7 @@ build_preload_list() {
 RAPID_FAILS=0
 
 while [ "$STOP_REQUESTED" -eq 0 ]; do
-    while [ ! -S /run/user/1000/wayland-0 ]; do
+    while [ ! -S "${ANLAND_HOST_RUNTIME_DIR}/wayland-0" ]; do
         [ "$STOP_REQUESTED" -eq 1 ] && exit 0
         sleep 0.2
     done
@@ -212,11 +213,11 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
         continue
     fi
 
-    SOCK_INO=$(stat -c %i /run/user/1000/wayland-0 2>/dev/null || echo "")
+    SOCK_INO=$(stat -c %i "${ANLAND_HOST_RUNTIME_DIR}/wayland-0" 2>/dev/null || echo "")
     START_TS=$(date +%s)
 
     ACTIVE_PRELOAD=$(build_preload_list "$COMP_PRELOAD")
-    LAUNCH_ENV=(XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-0 ANLAND_ALLOC_SOCK=/run/user/1000/wayland-0.alloc)
+    LAUNCH_ENV=(XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-0 "ANLAND_ALLOC_SOCK=${ANLAND_HOST_RUNTIME_DIR}/wayland-0.alloc")
     if [ -n "$ACTIVE_PRELOAD" ]; then
         LAUNCH_ENV+=(ANLAND_PRELOAD_ONCE=1 "LD_PRELOAD=${ACTIVE_PRELOAD}")
     fi
@@ -255,14 +256,14 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
         if [ -S /tmp/runtime-root/wayland-1 ]; then
             if [ -x /usr/local/bin/anland-wayland-proxy ] && \
                { [ -z "$PROXY_PID" ] || ! kill -0 "$PROXY_PID" 2>/dev/null; }; then
-                rm -f /run/user/1000/wayland-1 /run/user/1000/wayland-proxy
-                /usr/local/bin/anland-wayland-proxy --runtime-dir /run/user/1000 --upstream /tmp/runtime-root/wayland-1 --listen /run/user/1000/wayland-1 </dev/null >/tmp/anland-proxy.log 2>&1 9>&- &
+                rm -f "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" "${ANLAND_HOST_RUNTIME_DIR}/wayland-proxy"
+                /usr/local/bin/anland-wayland-proxy --runtime-dir "${ANLAND_HOST_RUNTIME_DIR}" --upstream /tmp/runtime-root/wayland-1 --listen "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" </dev/null >/tmp/anland-proxy.log 2>&1 9>&- &
                 PROXY_PID=$!
                 for _i in $(seq 1 10); do
-                    [ -S /run/user/1000/wayland-1 ] && break
+                    [ -S "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" ] && break
                     sleep 0.05
                 done
-                ln -sfn /run/user/1000/wayland-1 /run/user/1000/wayland-proxy
+                ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" "${ANLAND_HOST_RUNTIME_DIR}/wayland-proxy"
                 tune_perf_pid "$PROXY_PID"
                 XHOST_DONE=0
     LAST_XWL_PID=""
@@ -273,9 +274,9 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
                 XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-1 /usr/local/bin/xwayland-satellite </dev/null >/tmp/xwayland-satellite.log 2>&1 9>&- &
                 XSAT_PID=$!
             fi
-            if [ -S /run/user/1000/anland-clipboard.sock ] && \
+            if [ -S "${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" ] && \
                { [ -z "$CLIP_PID" ] || ! kill -0 "$CLIP_PID" 2>/dev/null; }; then
-                XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-1 ANLAND_CLIPBOARD_SOCKET=/run/user/1000/anland-clipboard.sock \
+                XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-1 "ANLAND_CLIPBOARD_SOCKET=${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" \
                     /usr/local/bin/anland-clipboard-bridge </dev/null >/tmp/anland-clip.log 2>&1 9>&- &
                 CLIP_PID=$!
             fi
@@ -334,7 +335,7 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
             fi
         fi
         sleep 2
-        CUR_INO=$(stat -c %i /run/user/1000/wayland-0 2>/dev/null || echo "")
+        CUR_INO=$(stat -c %i "${ANLAND_HOST_RUNTIME_DIR}/wayland-0" 2>/dev/null || echo "")
         if [ -z "$CUR_INO" ] || [ "$CUR_INO" != "$SOCK_INO" ]; then
             terminate_pid "$COMP_PID"
             break

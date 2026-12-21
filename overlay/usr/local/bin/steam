@@ -16,10 +16,11 @@ export XDG_RUNTIME_DIR="/tmp/runtime-${CURRENT_USER}"
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
 export DISPLAY="${DISPLAY:-:0}"
 
+HOST_RUNTIME="${ANLAND_HOST_RUNTIME_DIR:-/run/user/1000}"
 if [ -S "${XDG_RUNTIME_DIR}/pulse/native" ]; then
     export PULSE_SERVER="unix:${XDG_RUNTIME_DIR}/pulse/native"
 else
-    export PULSE_SERVER=unix:/run/user/1000/pulse/native
+    export PULSE_SERVER="unix:${HOST_RUNTIME}/pulse/native"
 fi
 export PIPEWIRE_RUNTIME_DIR=/tmp/pw-runtime
 export DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-anland

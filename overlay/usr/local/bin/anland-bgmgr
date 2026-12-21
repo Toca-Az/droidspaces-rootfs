@@ -30,13 +30,16 @@ ICON_MAP = {
 }
 
 
+HOST_RUNTIME_DIR = os.environ.get("ANLAND_HOST_RUNTIME_DIR", "/run/user/1000")
+
+
 def detect_compositor_backend():
     """Return active compositor backend: 'niri', 'hyprland', 'sway', or 'none'."""
-    if os.environ.get("NIRI_SOCKET") or glob.glob("/run/user/1000/niri*.sock") or glob.glob("/tmp/runtime-root/niri*.sock"):
+    if os.environ.get("NIRI_SOCKET") or glob.glob(f"{HOST_RUNTIME_DIR}/niri*.sock") or glob.glob("/tmp/runtime-root/niri*.sock"):
         return "niri"
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or glob.glob("/tmp/hypr/*/.socket.sock") or glob.glob("/tmp/runtime-*/hypr/*/.socket.sock"):
         return "hyprland"
-    if os.environ.get("SWAYSOCK") or glob.glob("/run/user/1000/sway-ipc.*.sock") or glob.glob("/tmp/runtime-root/sway-ipc.*.sock"):
+    if os.environ.get("SWAYSOCK") or glob.glob(f"{HOST_RUNTIME_DIR}/sway-ipc.*.sock") or glob.glob("/tmp/runtime-root/sway-ipc.*.sock"):
         return "sway"
     return "none"
 
@@ -47,13 +50,13 @@ def find_niri_socket():
         return sock
     try:
         niri_pid = subprocess.check_output(["pgrep", "-x", "niri"], text=True).strip().splitlines()[-1]
-        for pat in (f"/run/user/1000/niri.*.{niri_pid}.sock", f"/tmp/runtime-root/niri.*.{niri_pid}.sock"):
+        for pat in (f"{HOST_RUNTIME_DIR}/niri.*.{niri_pid}.sock", f"/tmp/runtime-root/niri.*.{niri_pid}.sock"):
             matches = glob.glob(pat)
             if matches:
                 return matches[0]
     except Exception:
         pass
-    all_socks = glob.glob("/run/user/1000/niri*.sock") + glob.glob("/tmp/runtime-root/niri*.sock")
+    all_socks = glob.glob(f"{HOST_RUNTIME_DIR}/niri*.sock") + glob.glob("/tmp/runtime-root/niri*.sock")
     if all_socks:
         all_socks.sort(key=os.path.getmtime, reverse=True)
         return all_socks[0]

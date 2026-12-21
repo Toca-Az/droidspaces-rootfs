@@ -152,7 +152,6 @@ install(PROGRAMS
     overlay/usr/local/bin/anland-niri-start.sh
     overlay/usr/local/bin/anland-session-start.sh
     overlay/usr/local/bin/anland-run
-    overlay/usr/local/bin/toca-run
     overlay/usr/local/bin/Xwayland
     overlay/usr/local/bin/steam
     DESTINATION usr/local/bin

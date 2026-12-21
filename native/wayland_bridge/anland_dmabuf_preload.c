@@ -43,6 +43,8 @@ static void anland_dmabuf_preload_init(void)
         const char *xdg = getenv("XDG_RUNTIME_DIR");
         const char *wld = getenv("WAYLAND_DISPLAY");
         if (!xdg || xdg[0] == '\0')
+            xdg = getenv("ANLAND_HOST_RUNTIME_DIR");
+        if (!xdg || xdg[0] == '\0')
             xdg = "/run/user/1000";
         if (!wld || wld[0] == '\0')
             wld = "wayland-0";

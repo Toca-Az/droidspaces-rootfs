@@ -39,9 +39,10 @@ if [ "$(id -u)" -eq 0 ]; then
     chown "${TARGET_UID}:${TARGET_GID}" "$TARGET_RUNTIME" 2>/dev/null || true
 fi
 
+HOST_RUNTIME="${ANLAND_HOST_RUNTIME_DIR:-/run/user/1000}"
 PULSE_SOCK="${TARGET_RUNTIME}/pulse/native"
-if [ ! -S "$PULSE_SOCK" ] && [ -S /run/user/1000/pulse/native ]; then
-    PULSE_SOCK="/run/user/1000/pulse/native"
+if [ ! -S "$PULSE_SOCK" ] && [ -S "${HOST_RUNTIME}/pulse/native" ]; then
+    PULSE_SOCK="${HOST_RUNTIME}/pulse/native"
 fi
 
 if [ "$(id -un)" = "$TARGET_USER" ]; then

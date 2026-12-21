@@ -18,8 +18,10 @@ void print_usage(const char* argv0) {
 
 int main(int argc, char** argv) {
     std::string runtime_dir;
-    if (const char* env_rt = std::getenv("XDG_RUNTIME_DIR")) {
+    if (const char* env_rt = std::getenv("XDG_RUNTIME_DIR"); env_rt && env_rt[0] != '\0') {
         runtime_dir = env_rt;
+    } else if (const char* host_rt = std::getenv("ANLAND_HOST_RUNTIME_DIR"); host_rt && host_rt[0] != '\0') {
+        runtime_dir = host_rt;
     } else {
         runtime_dir = "/run/user/1000";
     }
