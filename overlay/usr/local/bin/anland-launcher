@@ -1,0 +1,323 @@
+#!/usr/bin/python3
+import glob
+import os
+import shlex
+import signal
+import subprocess
+import sys
+
+os.environ["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:" + os.environ.get("PATH", "")
+PID_FILE = "/tmp/anland-launcher-ui.pid"
+
+
+def try_toggle_existing():
+    if os.path.exists(PID_FILE):
+        try:
+            old_pid = int(open(PID_FILE).read().strip())
+            if old_pid != os.getpid():
+                os.kill(old_pid, signal.SIGTERM)
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def parse_desktop_file(path):
+    in_entry = False
+    data = {}
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            for raw in f:
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("["):
+                    if in_entry:
+                        break
+                    in_entry = (line == "[Desktop Entry]")
+                    continue
+                if not in_entry or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                data[k.strip()] = v.strip()
+    except OSError:
+        return None
+
+    if data.get("Type") != "Application":
+        return None
+    if data.get("NoDisplay", "").lower() == "true" or data.get("Hidden", "").lower() == "true":
+        return None
+    exec_cmd = data.get("Exec", "")
+    name = data.get("Name[zh_CN]") or data.get("Name") or ""
+    if not exec_cmd or not name:
+        return None
+
+    return {
+        "id": os.path.basename(path),
+        "name": name,
+        "generic": data.get("GenericName[zh_CN]") or data.get("GenericName") or "",
+        "icon": data.get("Icon", ""),
+        "exec": exec_cmd,
+        "terminal": data.get("Terminal", "").lower() == "true",
+        "search": f"{name} {data.get('Name', '')} {data.get('GenericName', '')} {data.get('Keywords', '')} {os.path.basename(path)}".lower(),
+    }
+
+
+def collect_desktop_entries():
+    dirs = [
+        "/usr/local/share/applications",
+        "/usr/share/applications",
+        os.path.expanduser("~/.local/share/applications"),
+    ]
+    for d in glob.glob("/home/*/.local/share/applications"):
+        if d not in dirs:
+            dirs.append(d)
+
+    by_id = {}
+    for d in dirs:
+        if not os.path.isdir(d):
+            continue
+        for path in sorted(glob.glob(os.path.join(d, "*.desktop"))):
+            entry = parse_desktop_file(path)
+            if entry:
+                by_id[entry["id"]] = entry
+
+    entries = list(by_id.values())
+    entries.sort(key=lambda e: e["name"].lower())
+    return entries
+
+
+def launch_entry(entry):
+    tokens = shlex.split(entry["exec"])
+    cleaned = [t for t in tokens if t not in ("%u", "%U", "%f", "%F", "%i", "%c", "%k")]
+    if not cleaned:
+        return
+    if entry["terminal"]:
+        cleaned = ["kitty", "-e"] + cleaned
+    subprocess.Popen(
+        cleaned,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
+def run_gtk_launcher():
+    try:
+        import gi
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import Gdk, GLib, Gtk
+    except Exception:
+        return False
+
+    if try_toggle_existing():
+        return True
+
+    try:
+        with open(PID_FILE, "w") as f:
+            f.write(str(os.getpid()))
+    except OSError:
+        pass
+
+    css = b"""
+    * {
+        box-shadow: none;
+        text-shadow: none;
+        outline: none;
+        border-radius: 0px;
+    }
+    window {
+        background-color: rgba(17, 20, 24, 0.92);
+        color: #e1e2e8;
+        border: 1px solid #a3c9fe;
+    }
+    .search-bar {
+        padding: 12px 14px;
+        border-bottom: 1px solid rgba(163, 201, 254, 0.16);
+    }
+    entry.search-input {
+        min-height: 40px;
+        padding: 4px 12px;
+        font-size: 16px;
+        background-color: rgba(255, 255, 255, 0.05);
+        color: #e1e2e8;
+        border: 1px solid rgba(255, 255, 255, 0.10);
+    }
+    entry.search-input:focus {
+        border-color: rgba(163, 201, 254, 0.45);
+    }
+    button.close-btn {
+        min-height: 40px;
+        min-width: 40px;
+        padding: 4px 10px;
+        font-size: 14px;
+        background-image: none;
+        background-color: rgba(255, 255, 255, 0.05);
+        color: #e1e2e8;
+        border: 1px solid rgba(255, 255, 255, 0.10);
+    }
+    button.close-btn:hover {
+        background-color: rgba(255, 255, 255, 0.10);
+    }
+    button.app-tile {
+        min-width: 146px;
+        min-height: 102px;
+        padding: 10px 8px;
+        background-image: none;
+        background-color: rgba(255, 255, 255, 0.03);
+        color: #e1e2e8;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    button.app-tile:hover {
+        background-color: rgba(43, 84, 129, 0.45);
+        border-color: rgba(163, 201, 254, 0.35);
+    }
+    button.app-tile:active {
+        background-color: rgba(43, 84, 129, 0.75);
+    }
+    .tile-label {
+        font-size: 13px;
+        color: #e1e2e8;
+    }
+    """
+    provider = Gtk.CssProvider()
+    provider.load_from_data(css)
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+    )
+
+    win = Gtk.Window(title="Anland Launcher")
+    win.set_wmclass("anland-launcher", "anland-launcher")
+    win.set_default_size(700, 500)
+    win.set_size_request(620, 400)
+    win.set_decorated(False)
+
+    use_layer_shell = False
+    try:
+        gi.require_version("GtkLayerShell", "0.1")
+        from gi.repository import GtkLayerShell
+        if GtkLayerShell.is_supported():
+            GtkLayerShell.init_for_window(win)
+            GtkLayerShell.set_layer(win, GtkLayerShell.Layer.OVERLAY)
+            GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.ON_DEMAND)
+            GtkLayerShell.set_namespace(win, "anland-launcher")
+            use_layer_shell = True
+    except Exception:
+        pass
+
+    if not use_layer_shell:
+        win.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        win.set_position(Gtk.WindowPosition.CENTER)
+        win.set_keep_above(True)
+
+    root_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+    win.add(root_box)
+
+    top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    top_bar.get_style_context().add_class("search-bar")
+    search_entry = Gtk.Entry()
+    search_entry.set_placeholder_text("搜索应用...")
+    search_entry.get_style_context().add_class("search-input")
+    close_btn = Gtk.Button(label="✕")
+    close_btn.get_style_context().add_class("close-btn")
+    top_bar.pack_start(search_entry, True, True, 0)
+    top_bar.pack_end(close_btn, False, False, 0)
+    root_box.pack_start(top_bar, False, False, 0)
+
+    scrolled = Gtk.ScrolledWindow()
+    scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    scrolled.set_kinetic_scrolling(True)
+
+    flow = Gtk.FlowBox()
+    flow.set_valign(Gtk.Align.START)
+    flow.set_max_children_per_line(4)
+    flow.set_min_children_per_line(3)
+    flow.set_selection_mode(Gtk.SelectionMode.NONE)
+    flow.set_column_spacing(8)
+    flow.set_row_spacing(8)
+    flow.set_margin_top(12)
+    flow.set_margin_bottom(12)
+    flow.set_margin_start(14)
+    flow.set_margin_end(14)
+    scrolled.add(flow)
+    root_box.pack_start(scrolled, True, True, 0)
+
+    icon_theme = Gtk.IconTheme.get_default()
+    entries = collect_desktop_entries()
+    visible_entries = []
+
+    def build_icon(icon_name):
+        if icon_name and os.path.isabs(icon_name) and os.path.exists(icon_name):
+            img = Gtk.Image.new_from_file(icon_name)
+            img.set_pixel_size(44)
+            return img
+        if icon_name and icon_theme.has_icon(icon_name):
+            img = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.DIALOG)
+            img.set_pixel_size(44)
+            return img
+        img = Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DIALOG)
+        img.set_pixel_size(44)
+        return img
+
+    def populate(query=""):
+        q = query.strip().lower()
+        for child in flow.get_children():
+            flow.remove(child)
+        visible_entries.clear()
+        for entry in entries:
+            if q and q not in entry["search"]:
+                continue
+            visible_entries.append(entry)
+            tile = Gtk.Button()
+            tile.get_style_context().add_class("app-tile")
+            vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            vbox.set_halign(Gtk.Align.CENTER)
+            vbox.set_valign(Gtk.Align.CENTER)
+            vbox.pack_start(build_icon(entry["icon"]), False, False, 0)
+            lbl = Gtk.Label(label=entry["name"])
+            lbl.get_style_context().add_class("tile-label")
+            lbl.set_max_width_chars(14)
+            lbl.set_ellipsize(3)  # Pango.EllipsizeMode.END
+            lbl.set_justify(Gtk.Justification.CENTER)
+            vbox.pack_start(lbl, False, False, 0)
+            tile.add(vbox)
+            tile.connect("clicked", lambda _b, e=entry: (launch_entry(e), Gtk.main_quit()))
+            flow.add(tile)
+        flow.show_all()
+
+    def on_activate(_entry):
+        if visible_entries:
+            launch_entry(visible_entries[0])
+            Gtk.main_quit()
+
+    def on_key(_w, ev):
+        if ev.keyval == Gdk.KEY_Escape:
+            Gtk.main_quit()
+            return True
+        return False
+
+    search_entry.connect("changed", lambda e: populate(e.get_text()))
+    search_entry.connect("activate", on_activate)
+    close_btn.connect("clicked", lambda _b: Gtk.main_quit())
+    win.connect("key-press-event", on_key)
+    win.connect("destroy", lambda _w: Gtk.main_quit())
+    signal.signal(signal.SIGTERM, lambda *_args: GLib.idle_add(Gtk.main_quit))
+
+    populate()
+    win.show_all()
+    try:
+        Gtk.main()
+    finally:
+        try:
+            if os.path.exists(PID_FILE) and open(PID_FILE).read().strip() == str(os.getpid()):
+                os.remove(PID_FILE)
+        except OSError:
+            pass
+    return True
+
+
+if __name__ == "__main__":
+    if not run_gtk_launcher():
+        subprocess.run(["pkill", "-x", "wofi"], stderr=subprocess.DEVNULL)
+        os.execvp("wofi", ["wofi", "--show", "drun"])

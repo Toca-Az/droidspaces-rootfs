@@ -149,6 +149,7 @@ install(TARGETS
 # --- Install overlay ---
 install(PROGRAMS
     overlay/usr/local/bin/anland-bgmgr
+    overlay/usr/local/bin/anland-launcher
     overlay/usr/local/bin/anland-niri-start.sh
     overlay/usr/local/bin/anland-session-start.sh
     overlay/usr/local/bin/anland-run
