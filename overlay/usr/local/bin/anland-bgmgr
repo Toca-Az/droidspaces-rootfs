@@ -518,11 +518,27 @@ def cmd_menu_gtk():
 
     win = Gtk.Window(title="Anland GUI Manager")
     win.set_wmclass("anland-bgmgr", "anland-bgmgr")
-    win.set_default_size(640, 480)
-    win.set_size_request(520, 260)
-    win.set_position(Gtk.WindowPosition.CENTER)
+    win.set_default_size(640, 460)
+    win.set_size_request(560, 280)
     win.set_decorated(False)
-    win.set_keep_above(True)
+
+    use_layer_shell = False
+    try:
+        gi.require_version("GtkLayerShell", "0.1")
+        from gi.repository import GtkLayerShell
+        if GtkLayerShell.is_supported():
+            GtkLayerShell.init_for_window(win)
+            GtkLayerShell.set_layer(win, GtkLayerShell.Layer.OVERLAY)
+            GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.ON_DEMAND)
+            GtkLayerShell.set_namespace(win, "anland-bgmgr")
+            use_layer_shell = True
+    except Exception:
+        pass
+
+    if not use_layer_shell:
+        win.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        win.set_position(Gtk.WindowPosition.CENTER)
+        win.set_keep_above(True)
 
     root_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
     win.add(root_box)
@@ -561,10 +577,20 @@ def cmd_menu_gtk():
             return Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.DND)
         return Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DND)
 
-    def populate():
+    last_sig = [None]
+
+    def populate(force=False):
+        apps = collect_apps()
+        sig = [
+            (a["comm"], a["title"], a["win_count"], a["rss"], a["win_id"], tuple(a["pids"]))
+            for a in apps
+        ]
+        if not force and sig == last_sig[0]:
+            return
+        last_sig[0] = sig
+
         for child in list_box.get_children():
             list_box.remove(child)
-        apps = collect_apps()
         title_lbl.set_text(f"GUI 应用管理 ({len(apps)})")
         if not apps:
             empty_lbl = Gtk.Label(label="当前没有运行中的 GUI 应用")
@@ -604,7 +630,7 @@ def cmd_menu_gtk():
                 btn_close.get_style_context().add_class("touch-btn")
                 btn_close.connect(
                     "clicked",
-                    lambda _b, a=app: (kill_app(a, force=False), GLib.timeout_add(300, lambda: (populate(), False)[1])),
+                    lambda _b, a=app: (kill_app(a, force=False), GLib.timeout_add(300, lambda: (populate(force=True), False)[1])),
                 )
 
                 btn_kill = Gtk.Button(label="强杀")
@@ -612,7 +638,7 @@ def cmd_menu_gtk():
                 btn_kill.get_style_context().add_class("btn-kill")
                 btn_kill.connect(
                     "clicked",
-                    lambda _b, a=app: (kill_app(a, force=True), GLib.timeout_add(300, lambda: (populate(), False)[1])),
+                    lambda _b, a=app: (kill_app(a, force=True), GLib.timeout_add(300, lambda: (populate(force=True), False)[1])),
                 )
 
                 card.pack_end(btn_kill, False, False, 0)
@@ -627,13 +653,14 @@ def cmd_menu_gtk():
             return True
         return False
 
-    refresh_btn.connect("clicked", lambda _b: populate())
+    refresh_btn.connect("clicked", lambda _b: populate(force=True))
     close_win_btn.connect("clicked", lambda _b: Gtk.main_quit())
     win.connect("key-press-event", on_key)
     win.connect("destroy", lambda _w: Gtk.main_quit())
     signal.signal(signal.SIGTERM, lambda *_args: GLib.idle_add(Gtk.main_quit))
 
-    populate()
+    populate(force=True)
+    GLib.timeout_add(1200, lambda: (populate(), True)[1])
     win.show_all()
     try:
         Gtk.main()
