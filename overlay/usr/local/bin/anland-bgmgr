@@ -279,6 +279,8 @@ def collect_apps():
         wpid = w.get("pid")
         comm = proc_table[wpid][1] if (wpid and wpid in proc_table) else ""
 
+        if app_id.lower() in ("xwayland-satellite", "anland-bgmgr", "anland-launcher"):
+            continue
         if app_id:
             group_key = f"aid:{app_id.lower()}"
         elif comm and comm not in IGNORE_COMMS:
@@ -619,6 +621,18 @@ def cmd_menu_gtk():
         font-size: 12px;
         color: #8b95a5;
     }
+    button.card-main {
+        padding: 8px 10px;
+        background-image: none;
+        background-color: transparent;
+        border: none;
+    }
+    button.card-main:hover {
+        background-color: rgba(43, 84, 129, 0.35);
+    }
+    button.card-main:active {
+        background-color: rgba(43, 84, 129, 0.65);
+    }
     button.touch-btn {
         min-height: 38px;
         min-width: 64px;
@@ -752,12 +766,16 @@ def cmd_menu_gtk():
             list_box.pack_start(empty_lbl, False, False, 0)
         else:
             for app in apps:
-                card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+                card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
                 card.get_style_context().add_class("app-card")
+
+                main_btn = Gtk.Button()
+                main_btn.get_style_context().add_class("card-main")
+                main_inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
 
                 img = build_icon(app["icon"])
                 img.set_pixel_size(36)
-                card.pack_start(img, False, False, 0)
+                main_inner.pack_start(img, False, False, 0)
 
                 info_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
                 t_lbl = Gtk.Label(label=app["title"])
@@ -774,14 +792,15 @@ def cmd_menu_gtk():
                 m_lbl.set_xalign(0.0)
                 info_box.pack_start(t_lbl, False, False, 0)
                 info_box.pack_start(m_lbl, False, False, 0)
-                card.pack_start(info_box, True, True, 0)
+                main_inner.pack_start(info_box, True, True, 0)
+                main_btn.add(main_inner)
+                main_btn.connect(
+                    "clicked",
+                    lambda _b, a=app: (win.hide(), focus_app(a), Gtk.main_quit()),
+                )
+                card.pack_start(main_btn, True, True, 0)
 
-                btn_focus = Gtk.Button(label="切换" if app["win_count"] > 0 else "拉起")
-                btn_focus.get_style_context().add_class("touch-btn")
-                btn_focus.get_style_context().add_class("btn-focus")
-                btn_focus.connect("clicked", lambda _b, a=app: (focus_app(a), Gtk.main_quit()))
-
-                btn_close = Gtk.Button(label="关闭")
+                btn_close = Gtk.Button(label="退出")
                 btn_close.get_style_context().add_class("touch-btn")
                 btn_close.connect(
                     "clicked",
@@ -798,7 +817,6 @@ def cmd_menu_gtk():
 
                 card.pack_end(btn_kill, False, False, 0)
                 card.pack_end(btn_close, False, False, 0)
-                card.pack_end(btn_focus, False, False, 0)
                 list_box.pack_start(card, False, False, 0)
         list_box.show_all()
 
