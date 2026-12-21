@@ -150,8 +150,8 @@ ensure_session_services() {
     if [ ! -S /tmp/dbus-anland ]; then
         /usr/bin/dbus-daemon --session --fork --address=unix:path=/tmp/dbus-anland || true
     fi
-    mkdir -p -m 0755 /tmp/pw-runtime
-    chmod 0755 /tmp/pw-runtime 2>/dev/null || true
+    mkdir -p -m 0755 /tmp/pw-runtime "${ANLAND_HOST_RUNTIME_DIR}/pulse"
+    chmod 0755 /tmp/pw-runtime "${ANLAND_HOST_RUNTIME_DIR}/pulse" 2>/dev/null || true
     setup_user_runtime_dir root 0 0
     local home_dir user_name user_uid user_gid
     for home_dir in /home/*; do
@@ -165,9 +165,12 @@ ensure_session_services() {
         /usr/bin/pipewire </dev/null >/tmp/pipewire.log 2>&1 9>&- &
         sleep 0.2
         /usr/bin/wireplumber </dev/null >/tmp/wireplumber.log 2>&1 9>&- &
-        /usr/bin/pipewire-pulse </dev/null >/tmp/pipewire-pulse.log 2>&1 9>&- &
         sleep 0.2
         /usr/bin/pw-metadata -n settings 0 clock.force-quantum 512 >/dev/null 2>&1 || true
+    fi
+    if ! pgrep -x pipewire-pulse >/dev/null 2>&1; then
+        XDG_RUNTIME_DIR="${ANLAND_HOST_RUNTIME_DIR}" /usr/bin/pipewire-pulse </dev/null >/tmp/pipewire-pulse.log 2>&1 9>&- &
+        sleep 0.2
     fi
     sync_runtime_permissions
     if ! pgrep -f "^/usr/local/bin/anland-wayland-bridge" >/dev/null 2>&1; then
