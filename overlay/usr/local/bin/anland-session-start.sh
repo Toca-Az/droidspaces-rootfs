@@ -40,6 +40,15 @@ resolve_compositor_profile() {
             DEFAULT_LOG="/tmp/niri.log"
             DEFAULT_XSAT="0"
             ;;
+        kde)
+            DEFAULT_BIN="$(command -v kwin_wayland 2>/dev/null || echo /usr/bin/kwin_wayland)"
+            DEFAULT_ARGS="--socket wayland-1 --wayland-display wayland-0 --xwayland --exit-with-session=/usr/bin/plasmashell"
+            DEFAULT_ENV="QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=kde KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 KWIN_COMPOSE=O2ES KWIN_FORCE_SW_CURSOR=1"
+            DEFAULT_PRELOAD="/usr/local/lib/libanland_dmabuf_preload.so"
+            DEFAULT_DESKTOP="KDE"
+            DEFAULT_LOG="/tmp/kwin.log"
+            DEFAULT_XSAT="0"
+            ;;
         hyprland)
             DEFAULT_BIN="$(command -v Hyprland 2>/dev/null || command -v start-hyprland 2>/dev/null || echo /usr/bin/Hyprland)"
             DEFAULT_ARGS=""
