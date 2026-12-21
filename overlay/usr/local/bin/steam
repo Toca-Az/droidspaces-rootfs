@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
+export PATH="/usr/local/bin:/usr/bin:/bin${PATH:+:$PATH}"
+
 if [ "$(id -u)" -eq 0 ]; then
     exec /usr/local/bin/anland-run /usr/local/bin/steam "$@"
 fi

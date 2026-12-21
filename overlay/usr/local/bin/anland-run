@@ -49,6 +49,7 @@ fi
 
 if [ "$(id -un)" = "$TARGET_USER" ]; then
     exec env \
+        PATH="/usr/local/bin:/usr/bin:/bin" \
         HOME="$TARGET_HOME" \
         USER="$TARGET_USER" \
         LOGNAME="$TARGET_USER" \
@@ -62,7 +63,11 @@ if [ "$(id -un)" = "$TARGET_USER" ]; then
         "$@"
 fi
 
-exec runuser -u "$TARGET_USER" -- env \
+RUNUSER_BIN="/usr/sbin/runuser"
+[ -x "$RUNUSER_BIN" ] || RUNUSER_BIN="$(command -v runuser)"
+
+exec "$RUNUSER_BIN" -u "$TARGET_USER" -- env \
+    PATH="/usr/local/bin:/usr/bin:/bin" \
     HOME="$TARGET_HOME" \
     USER="$TARGET_USER" \
     LOGNAME="$TARGET_USER" \

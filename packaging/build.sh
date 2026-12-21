@@ -33,6 +33,23 @@ for f in "$STAGE_DIR"/usr/local/bin/* "$STAGE_DIR"/root/.local/bin/* "$STAGE_DIR
 done
 sed -i 's/\r$//' "$STAGE_DIR"/etc/profile.d/* "$STAGE_DIR"/etc/systemd/system/* "$STAGE_DIR"/etc/anland/*.conf "$STAGE_DIR"/etc/anland/profiles/* 2>/dev/null || true
 
+# Verify shell/python syntax and minimal-PATH assumptions before packaging
+for f in "$STAGE_DIR"/usr/local/bin/* "$STAGE_DIR"/root/.local/bin/* "$STAGE_DIR"/usr/local/share/anland/scripts/*; do
+    [ -f "$f" ] || continue
+    shebang="$(head -n 1 "$f")"
+    case "$shebang" in
+        *bash*) bash -n "$f" ;;
+        */sh*) sh -n "$f" ;;
+        *python3*) python3 -m py_compile "$f" ;;
+    esac
+done
+env -i PATH=/usr/bin:/bin bash -c '
+    export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    for cmd in id getent cut stat chmod chown ln mkdir rm sed grep pgrep; do
+        command -v "$cmd" >/dev/null || { echo "Missing required tool: $cmd" >&2; exit 1; }
+    done
+'
+
 # Build rootfs overlay tarball
 TAR_PATH="${OUT_DIR}/anland-niri-runtime_${VERSION}_arm64.tar.gz"
 tar -C "$STAGE_DIR" -czf "$TAR_PATH" .
