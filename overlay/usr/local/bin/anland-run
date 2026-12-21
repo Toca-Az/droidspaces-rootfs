@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
+
 resolve_target_user() {
     if [ -n "${ANLAND_USER:-}" ] && id "$ANLAND_USER" >/dev/null 2>&1; then
         printf '%s\n' "$ANLAND_USER"
