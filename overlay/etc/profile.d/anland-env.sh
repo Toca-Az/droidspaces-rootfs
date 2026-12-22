@@ -7,7 +7,20 @@ if [ ! -d "$XDG_RUNTIME_DIR" ]; then
     mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
     chmod 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 fi
-_anland_host_rt="${ANLAND_HOST_RUNTIME_DIR:-/run/user/1000}"
+if [ -n "${ANLAND_HOST_RUNTIME_DIR:-}" ]; then
+    _anland_host_rt="$ANLAND_HOST_RUNTIME_DIR"
+elif [ -r /tmp/anland-host-runtime-dir ]; then
+    _anland_host_rt=$(head -n 1 /tmp/anland-host-runtime-dir 2>/dev/null)
+else
+    _anland_cid=$(cat /proc/sys/kernel/hostname 2>/dev/null | tr -cd 'A-Za-z0-9._-' | cut -c1-32)
+    if [ -n "$_anland_cid" ] && [ "$_anland_cid" != "localhost" ] && [ "$_anland_cid" != "default" ] && [ -d "/run/user/1000/containers/${_anland_cid}" ]; then
+        _anland_host_rt="/run/user/1000/containers/${_anland_cid}"
+    else
+        _anland_host_rt="/run/user/1000"
+    fi
+    unset _anland_cid
+fi
+[ -n "$_anland_host_rt" ] || _anland_host_rt="/run/user/1000"
 for _anland_pair in \
     "wayland-1:${_anland_host_rt}/wayland-1" \
     "pulse:${_anland_host_rt}/pulse" \
@@ -17,7 +30,7 @@ for _anland_pair in \
 do
     _anland_name="${_anland_pair%%:*}"
     _anland_target="${_anland_pair#*:}"
-    if [ ! -L "$XDG_RUNTIME_DIR/$_anland_name" ]; then
+    if [ "$(readlink "$XDG_RUNTIME_DIR/$_anland_name" 2>/dev/null)" != "$_anland_target" ]; then
         ln -sfn "$_anland_target" "$XDG_RUNTIME_DIR/$_anland_name" 2>/dev/null || true
     fi
 done

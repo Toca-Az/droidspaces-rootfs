@@ -12,8 +12,6 @@ export TMPDIR=/tmp
 export SHELL=/bin/bash
 export XDG_RUNTIME_DIR=/tmp/runtime-root
 export PIPEWIRE_RUNTIME_DIR=/tmp/pw-runtime
-export ANLAND_HOST_RUNTIME_DIR="${ANLAND_HOST_RUNTIME_DIR:-/run/user/1000}"
-export PULSE_SERVER="unix:${ANLAND_HOST_RUNTIME_DIR}/pulse/native"
 export WAYLAND_DISPLAY=wayland-1
 export MESA_LOADER_DRIVER_OVERRIDE=kgsl
 export FD_KGSL_ENABLE_DMABUF=1
@@ -25,6 +23,32 @@ if [ -f /etc/anland/compositor.conf ]; then
     # shellcheck source=/dev/null
     . /etc/anland/compositor.conf
 fi
+
+if [ -z "${ANLAND_CONTAINER_ID:-}" ]; then
+    _raw_host=$(cat /proc/sys/kernel/hostname 2>/dev/null || uname -n 2>/dev/null || echo "")
+    ANLAND_CONTAINER_ID=$(printf '%s' "$_raw_host" | tr -cd 'A-Za-z0-9._-' | cut -c1-32)
+    unset _raw_host
+fi
+
+if [ -z "${ANLAND_HOST_RUNTIME_DIR:-}" ]; then
+    if [ "${ANLAND_SOCKET_ISOLATION:-1}" != "0" ] && \
+       [ -n "$ANLAND_CONTAINER_ID" ] && \
+       [ "$ANLAND_CONTAINER_ID" != "localhost" ] && \
+       [ "$ANLAND_CONTAINER_ID" != "default" ]; then
+        ANLAND_HOST_RUNTIME_DIR="/run/user/1000/containers/${ANLAND_CONTAINER_ID}"
+    else
+        ANLAND_HOST_RUNTIME_DIR="/run/user/1000"
+    fi
+fi
+export ANLAND_CONTAINER_ID
+export ANLAND_HOST_RUNTIME_DIR
+export PULSE_SERVER="unix:${ANLAND_HOST_RUNTIME_DIR}/pulse/native"
+
+if [ "${ANLAND_HOST_RUNTIME_DIR}" != "/run/user/1000" ]; then
+    mkdir -p -m 0777 /run/user/1000/containers "${ANLAND_HOST_RUNTIME_DIR}" 2>/dev/null || true
+    chmod 0777 /run/user/1000/containers "${ANLAND_HOST_RUNTIME_DIR}" 2>/dev/null || true
+fi
+printf '%s\n' "${ANLAND_HOST_RUNTIME_DIR}" > /tmp/anland-host-runtime-dir 2>/dev/null || true
 
 ANLAND_COMPOSITOR="${ANLAND_COMPOSITOR:-niri}"
 
