@@ -22,7 +22,6 @@ else
 fi
 [ -n "$_anland_host_rt" ] || _anland_host_rt="/run/user/1000"
 for _anland_pair in \
-    "wayland-1:${_anland_host_rt}/wayland-1" \
     "pulse:${_anland_host_rt}/pulse" \
     "pipewire-0:/tmp/pw-runtime/pipewire-0" \
     "pipewire-0-manager:/tmp/pw-runtime/pipewire-0-manager" \
@@ -34,6 +33,13 @@ do
         ln -sfn "$_anland_target" "$XDG_RUNTIME_DIR/$_anland_name" 2>/dev/null || true
     fi
 done
+if [ "$(id -u)" -ne 0 ]; then
+    _anland_w1_target="${_anland_host_rt}/wayland-1"
+    if [ "$(readlink "$XDG_RUNTIME_DIR/wayland-1" 2>/dev/null)" != "$_anland_w1_target" ]; then
+        ln -sfn "$_anland_w1_target" "$XDG_RUNTIME_DIR/wayland-1" 2>/dev/null || true
+    fi
+    unset _anland_w1_target
+fi
 unset _anland_pair _anland_name _anland_target
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
 if [ -S "${XDG_RUNTIME_DIR}/pulse/native" ]; then

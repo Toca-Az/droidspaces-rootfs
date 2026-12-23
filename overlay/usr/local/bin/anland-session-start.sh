@@ -70,11 +70,16 @@ COMP_PRELOAD="${ANLAND_COMPOSITOR_PRELOAD:-/usr/local/lib/libanland_dmabuf_prelo
 COMP_DESKTOP="${ANLAND_XDG_CURRENT_DESKTOP:-wayland}"
 COMP_LOG="${ANLAND_COMPOSITOR_LOG:-/tmp/compositor.log}"
 NEED_XSAT="${ANLAND_NEED_XWAYLAND_SATELLITE:-0}"
+COMP_XAUTH_GLOB="${ANLAND_XAUTH_GLOB:-}"
 
 export XDG_CURRENT_DESKTOP="$COMP_DESKTOP"
 
 COMP_PID=""
 XSAT_PID=""
+WATCH_PID=""
+XHOST_WATCH_PID=""
+CLIP_WATCH_PID=""
+PORTAL_INIT_PID=""
 STOP_REQUESTED=0
 
 tune_perf_pid() {
@@ -95,6 +100,10 @@ terminate_pid() {
 
 cleanup() {
     STOP_REQUESTED=1
+    terminate_pid "$WATCH_PID"
+    terminate_pid "$XHOST_WATCH_PID"
+    terminate_pid "$CLIP_WATCH_PID"
+    terminate_pid "$PORTAL_INIT_PID"
     terminate_pid "$XSAT_PID"
     terminate_pid "$COMP_PID"
     exit 0
@@ -146,14 +155,12 @@ ensure_session_services() {
     done
     if ! pgrep -x pipewire >/dev/null 2>&1; then
         /usr/bin/pipewire </dev/null >/tmp/pipewire.log 2>&1 9>&- &
-        sleep 0.2
+        /usr/local/bin/anland-sock-watch wait /tmp/pw-runtime pipewire-0 >/dev/null 2>&1 || true
         /usr/bin/wireplumber </dev/null >/tmp/wireplumber.log 2>&1 9>&- &
-        sleep 0.2
         /usr/bin/pw-metadata -n settings 0 clock.force-quantum 512 >/dev/null 2>&1 || true
     fi
     if ! pgrep -x pipewire-pulse >/dev/null 2>&1; then
         XDG_RUNTIME_DIR="${ANLAND_HOST_RUNTIME_DIR}" /usr/bin/pipewire-pulse </dev/null >/tmp/pipewire-pulse.log 2>&1 9>&- &
-        sleep 0.2
     fi
     sync_runtime_permissions
     if ! pgrep -f "^/usr/local/bin/anland-wayland-bridge" >/dev/null 2>&1; then
@@ -163,11 +170,14 @@ ensure_session_services() {
         /usr/local/bin/anland-input-udev-sync </dev/null >/tmp/anland-udev-sync.log 2>&1 9>&- &
     fi
     if command -v wpctl >/dev/null 2>&1; then
-        local spk_id mic_id
-        spk_id=$(wpctl status 2>/dev/null | sed -n 's/.*[^0-9]\([0-9][0-9]*\)\.\s*Anland remote speaker.*/\1/p' | head -n 1)
-        mic_id=$(wpctl status 2>/dev/null | sed -n 's/.*[^0-9]\([0-9][0-9]*\)\.\s*Anland remote microphone.*/\1/p' | head -n 1)
-        [ -n "$spk_id" ] && wpctl set-mute "$spk_id" 0 >/dev/null 2>&1 || true
-        [ -n "$mic_id" ] && wpctl set-default "$mic_id" >/dev/null 2>&1 || true
+        (
+            local wp_out spk_id mic_id
+            wp_out=$(wpctl status 2>/dev/null || true)
+            spk_id=$(printf '%s\n' "$wp_out" | sed -n 's/.*[^0-9]\([0-9][0-9]*\)\.\s*Anland remote speaker.*/\1/p' | head -n 1)
+            mic_id=$(printf '%s\n' "$wp_out" | sed -n 's/.*[^0-9]\([0-9][0-9]*\)\.\s*Anland remote microphone.*/\1/p' | head -n 1)
+            [ -n "$spk_id" ] && wpctl set-mute "$spk_id" 0 >/dev/null 2>&1 || true
+            [ -n "$mic_id" ] && wpctl set-default "$mic_id" >/dev/null 2>&1 || true
+        ) </dev/null >/dev/null 2>&1 9>&- &
     fi
 }
 
@@ -183,15 +193,72 @@ build_preload_list() {
     printf '%s' "$out"
 }
 
+wait_for_socket() {
+    /usr/local/bin/anland-sock-watch "$@" </dev/null 9>&- &
+    WATCH_PID=$!
+    local rc=0
+    wait "$WATCH_PID" || rc=$?
+    WATCH_PID=""
+    return "$rc"
+}
+
+resolve_xauth() {
+    local _f
+    if [ -n "$COMP_XAUTH_GLOB" ]; then
+        # shellcheck disable=SC2086
+        for _f in $(ls -1t $COMP_XAUTH_GLOB 2>/dev/null); do
+            if [ -f "$_f" ]; then
+                printf '%s' "$_f"
+                return 0
+            fi
+        done
+    fi
+    if [ -f /root/.Xauthority ]; then
+        printf '%s' "/root/.Xauthority"
+        return 0
+    fi
+    return 1
+}
+
+grant_xhost() {
+    command -v xhost >/dev/null 2>&1 || return 0
+    [ -S /tmp/.X11-unix/X0 ] || return 0
+    local _xauth=""
+    _xauth=$(resolve_xauth || true)
+    if env ${XAUTHORITY:+XAUTHORITY="$XAUTHORITY"} ${_xauth:+XAUTHORITY="$_xauth"} DISPLAY=:0 xhost +local: >/dev/null 2>&1; then
+        local _hdir _uname
+        for _hdir in /home/*; do
+            [ -d "$_hdir" ] || continue
+            _uname=$(basename "$_hdir")
+            id "$_uname" >/dev/null 2>&1 && env ${_xauth:+XAUTHORITY="$_xauth"} DISPLAY=:0 xhost "+SI:localuser:${_uname}" >/dev/null 2>&1 || true
+        done
+    fi
+}
+
+start_clipboard_bridge() {
+    [ -S "${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" ] || return 0
+    if [ -z "$CLIP_PID" ] || ! kill -0 "$CLIP_PID" 2>/dev/null; then
+        local _xauth=""
+        _xauth=$(resolve_xauth || true)
+        env XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-1 DISPLAY="${DISPLAY:-:0}" \
+            ${_xauth:+XAUTHORITY="$_xauth"} \
+            ANLAND_CLIPBOARD_SOCKET="${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" \
+            /usr/local/bin/anland-clipboard-bridge </dev/null >/tmp/anland-clip.log 2>&1 9>&- &
+        CLIP_PID=$!
+    fi
+}
+
 RAPID_FAILS=0
 
 while [ "$STOP_REQUESTED" -eq 0 ]; do
-    while [ ! -S "${ANLAND_HOST_RUNTIME_DIR}/wayland-0" ]; do
+    if ! wait_for_socket wait "${ANLAND_HOST_RUNTIME_DIR}" wayland-0; then
         [ "$STOP_REQUESTED" -eq 1 ] && exit 0
-        sleep 0.2
-    done
+        sleep 0.5
+        continue
+    fi
 
     ensure_session_services
+    mkdir -p -m 1777 /tmp/.X11-unix 2>/dev/null || true
 
     if [ -z "$COMP_BIN" ] || [ ! -x "$COMP_BIN" ]; then
         echo "anland-session-start: compositor binary not found: ${COMP_BIN:-<empty>} (profile=${ANLAND_COMPOSITOR})" >"$COMP_LOG"
@@ -215,6 +282,8 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
 
     rm -f /tmp/runtime-root/wayland-1 /tmp/runtime-root/wayland-1.lock
     # shellcheck disable=SC2086
+    [ -n "$COMP_XAUTH_GLOB" ] && rm -f $COMP_XAUTH_GLOB
+    # shellcheck disable=SC2086
     setsid env "${LAUNCH_ENV[@]}" "$COMP_BIN" $COMP_ARGS >"$COMP_LOG" 2>&1 9>&- &
     COMP_PID=$!
     tune_perf_pid "$COMP_PID"
@@ -231,103 +300,85 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
     for _p in /usr/libexec/xdg-desktop-portal-gtk /usr/lib/xdg-desktop-portal-gtk; do
         if [ -x "$_p" ]; then PORTAL_GTK_BIN="$_p"; break; fi
     done
-    PORTAL_GTK_PID=""
-    PORTAL_PID=""
+    PORTAL_INIT_PID=""
     XSAT_PID=""
-    XHOST_DONE=0
-    LAST_XWL_PID=""
-    PERMS_SYNCED=0
+    XHOST_WATCH_PID=""
+    CLIP_WATCH_PID=""
 
-    while kill -0 "$COMP_PID" 2>/dev/null; do
-        if [ -S /tmp/runtime-root/wayland-1 ]; then
-            if [ -x /usr/local/bin/anland-wayland-proxy ] && \
-               { [ -z "$PROXY_PID" ] || ! kill -0 "$PROXY_PID" 2>/dev/null; }; then
-                rm -f "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" "${ANLAND_HOST_RUNTIME_DIR}/wayland-proxy"
-                /usr/local/bin/anland-wayland-proxy --runtime-dir "${ANLAND_HOST_RUNTIME_DIR}" --upstream /tmp/runtime-root/wayland-1 --listen "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" </dev/null >/tmp/anland-proxy.log 2>&1 9>&- &
-                PROXY_PID=$!
-                for _i in $(seq 1 10); do
-                    [ -S "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" ] && break
-                    sleep 0.05
-                done
-                ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" "${ANLAND_HOST_RUNTIME_DIR}/wayland-proxy"
-                tune_perf_pid "$PROXY_PID"
-                XHOST_DONE=0
-    LAST_XWL_PID=""
-    PERMS_SYNCED=0
-            fi
-            if [ "$NEED_XSAT" = "1" ] && [ -x /usr/local/bin/xwayland-satellite ] && \
-               { [ -z "$XSAT_PID" ] || ! kill -0 "$XSAT_PID" 2>/dev/null; }; then
-                XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-1 /usr/local/bin/xwayland-satellite </dev/null >/tmp/xwayland-satellite.log 2>&1 9>&- &
-                XSAT_PID=$!
-            fi
-            if [ -S "${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" ] && \
-               { [ -z "$CLIP_PID" ] || ! kill -0 "$CLIP_PID" 2>/dev/null; }; then
-                XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-1 ANLAND_CLIPBOARD_SOCKET="${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" \
-                    /usr/local/bin/anland-clipboard-bridge </dev/null >/tmp/anland-clip.log 2>&1 9>&- &
-                CLIP_PID=$!
-            fi
-            if [ -n "$PORTAL_BIN" ]; then
-                if [ -n "$PORTAL_GTK_BIN" ] && \
-                   { [ -z "$PORTAL_GTK_PID" ] || ! kill -0 "$PORTAL_GTK_PID" 2>/dev/null; }; then
-                    if [ -n "$PORTAL_PID" ] && kill -0 "$PORTAL_PID" 2>/dev/null; then
-                        kill "$PORTAL_PID" 2>/dev/null || true
-                        wait "$PORTAL_PID" 2>/dev/null || true
-                        PORTAL_PID=""
-                    fi
+    if wait_for_socket wait /tmp/runtime-root wayland-1 --pid "$COMP_PID"; then
+        if [ -x /usr/local/bin/anland-wayland-proxy ] && \
+           { [ -z "$PROXY_PID" ] || ! kill -0 "$PROXY_PID" 2>/dev/null; }; then
+            rm -f "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" "${ANLAND_HOST_RUNTIME_DIR}/wayland-proxy"
+            /usr/local/bin/anland-wayland-proxy --runtime-dir "${ANLAND_HOST_RUNTIME_DIR}" --upstream /tmp/runtime-root/wayland-1 --listen "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" </dev/null >/tmp/anland-proxy.log 2>&1 9>&- &
+            PROXY_PID=$!
+            wait_for_socket wait "${ANLAND_HOST_RUNTIME_DIR}" wayland-1 --pid "$PROXY_PID" || true
+            ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" "${ANLAND_HOST_RUNTIME_DIR}/wayland-proxy"
+            tune_perf_pid "$PROXY_PID"
+        fi
+        if [ "$NEED_XSAT" = "1" ] && [ -x /usr/local/bin/xwayland-satellite ] && \
+           { [ -z "$XSAT_PID" ] || ! kill -0 "$XSAT_PID" 2>/dev/null; }; then
+            XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-1 /usr/local/bin/xwayland-satellite </dev/null >/tmp/xwayland-satellite.log 2>&1 9>&- &
+            XSAT_PID=$!
+        fi
+        if [ -S "${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" ]; then
+            start_clipboard_bridge
+        elif [ -z "$CLIP_PID" ] || ! kill -0 "$CLIP_PID" 2>/dev/null; then
+            (
+                if /usr/local/bin/anland-sock-watch wait "${ANLAND_HOST_RUNTIME_DIR}" anland-clipboard.sock --pid "$COMP_PID" >/dev/null 2>&1; then
+                    start_clipboard_bridge
+                fi
+            ) </dev/null >/dev/null 2>&1 9>&- &
+            CLIP_WATCH_PID=$!
+        fi
+        if [ -n "$PORTAL_BIN" ]; then
+            (
+                if [ -n "$PORTAL_GTK_BIN" ]; then
                     if command -v dbus-update-activation-environment >/dev/null 2>&1; then
                         XDG_RUNTIME_DIR=/tmp/runtime-root dbus-update-activation-environment WAYLAND_DISPLAY XDG_RUNTIME_DIR PIPEWIRE_RUNTIME_DIR XDG_CURRENT_DESKTOP >/dev/null 2>&1 || true
                     fi
                     XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-1 \
                         "$PORTAL_GTK_BIN" </dev/null >/tmp/xdg-portal-gtk.log 2>&1 9>&- &
-                    PORTAL_GTK_PID=$!
-                    PORTAL_READY=0
-                    for _i in $(seq 1 25); do
-                        if dbus-send --session --print-reply --dest=org.freedesktop.DBus \
-                            /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner \
-                            string:org.freedesktop.impl.portal.desktop.gtk 2>/dev/null | grep -q "boolean true"; then
-                            PORTAL_READY=1
-                            break
-                        fi
-                        sleep 0.2
-                    done
-                    [ "$PORTAL_READY" -eq 1 ] || sleep 0.5
-                fi
-                if [ -z "$PORTAL_PID" ] || ! kill -0 "$PORTAL_PID" 2>/dev/null; then
-                    if command -v dbus-update-activation-environment >/dev/null 2>&1; then
-                        XDG_RUNTIME_DIR=/tmp/runtime-root dbus-update-activation-environment WAYLAND_DISPLAY XDG_RUNTIME_DIR PIPEWIRE_RUNTIME_DIR XDG_CURRENT_DESKTOP >/dev/null 2>&1 || true
+                    if command -v gdbus >/dev/null 2>&1; then
+                        gdbus wait --session --timeout=5 org.freedesktop.impl.portal.desktop.gtk >/dev/null 2>&1 || true
                     fi
-                    XDG_RUNTIME_DIR=/tmp/runtime-root "$PORTAL_BIN" </dev/null >/tmp/xdg-portal.log 2>&1 9>&- &
-                    PORTAL_PID=$!
                 fi
-            fi
-            if [ "$PERMS_SYNCED" -eq 0 ]; then
-                sync_runtime_permissions
-                PERMS_SYNCED=1
-            fi
-            CUR_XWL_PID=$(pgrep -x Xwayland 2>/dev/null | head -n 1 || true)
-            if [ -n "$CUR_XWL_PID" ] && [ "$CUR_XWL_PID" != "$LAST_XWL_PID" ]; then
-                XHOST_DONE=0
-                LAST_XWL_PID="$CUR_XWL_PID"
-            fi
-            if [ "$XHOST_DONE" -eq 0 ] && [ -S /tmp/.X11-unix/X0 ] && command -v xhost >/dev/null 2>&1; then
-                if DISPLAY=:0 xhost +local: >/dev/null 2>&1; then
-                    for _hdir in /home/*; do
-                        [ -d "$_hdir" ] || continue
-                        _uname=$(basename "$_hdir")
-                        id "$_uname" >/dev/null 2>&1 && DISPLAY=:0 xhost "+SI:localuser:${_uname}" >/dev/null 2>&1 || true
-                    done
-                    XHOST_DONE=1
+                if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+                    XDG_RUNTIME_DIR=/tmp/runtime-root dbus-update-activation-environment WAYLAND_DISPLAY XDG_RUNTIME_DIR PIPEWIRE_RUNTIME_DIR XDG_CURRENT_DESKTOP >/dev/null 2>&1 || true
                 fi
-            fi
+                XDG_RUNTIME_DIR=/tmp/runtime-root "$PORTAL_BIN" </dev/null >/tmp/xdg-portal.log 2>&1 9>&- &
+                if command -v gdbus >/dev/null 2>&1; then
+                    gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore \
+                        --object-path /org/freedesktop/impl/portal/PermissionStore \
+                        --method org.freedesktop.impl.portal.PermissionStore.SetPermission \
+                        devices true camera "" "['yes']" </dev/null >/dev/null 2>&1 || true
+                fi
+            ) </dev/null >/dev/null 2>&1 9>&- &
+            PORTAL_INIT_PID=$!
         fi
-        sleep 2
-        CUR_INO=$(stat -c %i "${ANLAND_HOST_RUNTIME_DIR}/wayland-0" 2>/dev/null || echo "")
-        if [ -z "$CUR_INO" ] || [ "$CUR_INO" != "$SOCK_INO" ]; then
-            terminate_pid "$COMP_PID"
-            break
+        sync_runtime_permissions
+        if [ -S /tmp/.X11-unix/X0 ]; then
+            grant_xhost
+            start_clipboard_bridge
+        else
+            (
+                if /usr/local/bin/anland-sock-watch wait /tmp/.X11-unix X0 --pid "$COMP_PID" >/dev/null 2>&1; then
+                    grant_xhost
+                    start_clipboard_bridge
+                fi
+            ) </dev/null >/dev/null 2>&1 9>&- &
+            XHOST_WATCH_PID=$!
         fi
-    done
 
+        WATCH_RC=0
+        wait_for_socket session "${ANLAND_HOST_RUNTIME_DIR}" wayland-0 "$SOCK_INO" "$COMP_PID" || WATCH_RC=$?
+        if [ "$WATCH_RC" -eq 10 ]; then
+            terminate_pid "$COMP_PID"
+        fi
+    fi
+
+    terminate_pid "$XHOST_WATCH_PID"
+    terminate_pid "$CLIP_WATCH_PID"
+    terminate_pid "$PORTAL_INIT_PID"
     terminate_pid "$XSAT_PID"
     wait "$COMP_PID" 2>/dev/null || true
     COMP_PID=""

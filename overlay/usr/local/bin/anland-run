@@ -56,6 +56,7 @@ if [ "$(id -un)" = "$TARGET_USER" ]; then
         TMPDIR=/tmp \
         XDG_RUNTIME_DIR="$TARGET_RUNTIME" \
         WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" \
+        ${DISPLAY:+DISPLAY="$DISPLAY"} \
         PULSE_SERVER="unix:${PULSE_SOCK}" \
         PIPEWIRE_RUNTIME_DIR=/tmp/pw-runtime \
         DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-anland \
@@ -74,6 +75,7 @@ exec "$RUNUSER_BIN" -u "$TARGET_USER" -- env \
     TMPDIR=/tmp \
     XDG_RUNTIME_DIR="$TARGET_RUNTIME" \
     WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" \
+    ${DISPLAY:+DISPLAY="$DISPLAY"} \
     PULSE_SERVER="unix:${PULSE_SOCK}" \
     PIPEWIRE_RUNTIME_DIR=/tmp/pw-runtime \
     DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-anland \

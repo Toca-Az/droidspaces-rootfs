@@ -9,9 +9,10 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-# 1. Mask systemd-udevd to prevent interference with Android host ueventd
-#    (works both inside a running container and inside an offline rootfs chroot).
-UDEV_UNITS="systemd-udevd.service systemd-udevd-kernel.socket systemd-udevd-control.socket systemd-udev-trigger.service"
+# 1. Mask systemd-udevd (prevent interference with Android host ueventd)
+#    and user-runtime-dir@.service (prevent systemd-logind from mounting/unmounting
+#    over Droidspaces' bind-mounted /run/user/1000 host socket directory).
+UDEV_UNITS="systemd-udevd.service systemd-udevd-kernel.socket systemd-udevd-control.socket systemd-udev-trigger.service user-runtime-dir@.service"
 mkdir -p /etc/systemd/system
 for unit in $UDEV_UNITS; do
     ln -sfn /dev/null "/etc/systemd/system/${unit}"
