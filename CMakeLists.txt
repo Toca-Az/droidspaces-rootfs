@@ -134,6 +134,13 @@ set_target_properties(anland_mdk_touch PROPERTIES C_STANDARD 11 C_STANDARD_REQUI
 target_link_libraries(anland_mdk_touch PRIVATE ${CMAKE_DL_LIBS})
 target_compile_options(anland_mdk_touch PRIVATE ${ANLAND_C_FLAGS})
 
+add_library(anland_wl_compat SHARED
+    native/shims/anland_wl_compat.c
+)
+set_target_properties(anland_wl_compat PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_link_libraries(anland_wl_compat PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
+target_compile_options(anland_wl_compat PRIVATE ${ANLAND_C_FLAGS})
+
 # --- 6. ntsync_check ---
 add_executable(anland-ntsync-check
     native/ntsync_check/anland-ntsync-check.c
@@ -165,6 +172,7 @@ install(TARGETS
     anland_steam_env
     anland_xwayland_dmabuf
     anland_mdk_touch
+    anland_wl_compat
     LIBRARY DESTINATION usr/local/lib
 )
 
