@@ -306,7 +306,7 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
     CLIP_WATCH_PID=""
 
     if wait_for_socket wait /tmp/runtime-root wayland-1 --pid "$COMP_PID"; then
-        if [ -x /usr/local/bin/anland-wayland-proxy ] && \
+        if [ "${ANLAND_WAYLAND_PROXY:-1}" = "1" ] && [ -x /usr/local/bin/anland-wayland-proxy ] && \
            { [ -z "$PROXY_PID" ] || ! kill -0 "$PROXY_PID" 2>/dev/null; }; then
             rm -f "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" "${ANLAND_HOST_RUNTIME_DIR}/wayland-proxy"
             /usr/local/bin/anland-wayland-proxy --runtime-dir "${ANLAND_HOST_RUNTIME_DIR}" --upstream /tmp/runtime-root/wayland-1 --listen "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" </dev/null >/tmp/anland-proxy.log 2>&1 9>&- &
@@ -314,6 +314,11 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
             wait_for_socket wait "${ANLAND_HOST_RUNTIME_DIR}" wayland-1 --pid "$PROXY_PID" || true
             ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" "${ANLAND_HOST_RUNTIME_DIR}/wayland-proxy"
             tune_perf_pid "$PROXY_PID"
+        elif [ "${ANLAND_WAYLAND_PROXY:-1}" != "1" ]; then
+            chmod 0755 /tmp/runtime-root 2>/dev/null || true
+            chmod 0777 /tmp/runtime-root/wayland-1 2>/dev/null || true
+            ln -sfn /tmp/runtime-root/wayland-1 "${ANLAND_HOST_RUNTIME_DIR}/wayland-1"
+            ln -sfn /tmp/runtime-root/wayland-1 "${ANLAND_HOST_RUNTIME_DIR}/wayland-proxy"
         fi
         if [ "$NEED_XSAT" = "1" ] && [ -x /usr/local/bin/xwayland-satellite ] && \
            { [ -z "$XSAT_PID" ] || ! kill -0 "$XSAT_PID" 2>/dev/null; }; then
