@@ -13,6 +13,12 @@
 #include <unistd.h>
 #include <wayland-client.h>
 
+#ifdef ANLAND_HAVE_X11_CLIPBOARD
+#include <X11/Xatom.h>
+#include <X11/Xlib.h>
+#include <X11/extensions/Xfixes.h>
+#endif
+
 #include "ext-data-control-v1-client-protocol.h"
 #include "wlr-data-control-unstable-v1-client-protocol.h"
 
@@ -67,6 +73,20 @@ struct app_state {
     size_t last_from_android_len;
     char *last_from_niri;
     size_t last_from_niri_len;
+
+#ifdef ANLAND_HAVE_X11_CLIPBOARD
+    Display *xdpy;
+    Window xwin;
+    int xfixes_ev_base;
+    Atom atom_clipboard;
+    Atom atom_targets;
+    Atom atom_utf8;
+    Atom atom_text_plain_utf8;
+    Atom atom_text_plain;
+    Atom atom_incr;
+    Atom atom_prop;
+    Atom x11_pending_target;
+#endif
 };
 
 static int mime_rank(const char *mime) {
@@ -170,7 +190,56 @@ static const struct zwlr_data_control_source_v1_listener k_wlr_src_listener = {
     .cancelled = wlr_src_cancelled,
 };
 
+static bool send_frame_to_android(struct app_state *st, const char *data, size_t len);
+
+static void publish_desktop_clipboard(struct app_state *st, char *text, size_t len) {
+    if (!text || len == 0) {
+        free(text);
+        return;
+    }
+    if (st->last_from_android &&
+        len == st->last_from_android_len &&
+        memcmp(text, st->last_from_android, len) == 0) {
+        free(text);
+        return;
+    }
+    if (st->last_from_niri &&
+        len == st->last_from_niri_len &&
+        memcmp(text, st->last_from_niri, len) == 0) {
+        free(text);
+        return;
+    }
+
+    free(st->last_from_niri);
+    st->last_from_niri = text;
+    st->last_from_niri_len = len;
+    free(st->last_from_android);
+    st->last_from_android = NULL;
+    st->last_from_android_len = 0;
+
+    if (send_frame_to_android(st, text, len)) {
+        fprintf(stderr, "anland-clipboard-bridge: niri->android (%zu bytes)\n", len);
+        fflush(stderr);
+    }
+}
+
+#ifdef ANLAND_HAVE_X11_CLIPBOARD
+static void set_x11_selection(struct app_state *st) {
+    if (!st->xdpy || st->xwin == None) return;
+    XSetSelectionOwner(st->xdpy, st->atom_clipboard, st->xwin, CurrentTime);
+    XFlush(st->xdpy);
+}
+#endif
+
 static void set_niri_selection(struct app_state *st, const char *utf8, size_t len) {
+#ifdef ANLAND_HAVE_X11_CLIPBOARD
+    if (st->xdpy) {
+        (void)utf8;
+        (void)len;
+        set_x11_selection(st);
+        return;
+    }
+#endif
     if ((!st->ext_dev && !st->wlr_dev) || !utf8 || len == 0) return;
 
     struct source_data *sd = calloc(1, sizeof(*sd));
@@ -371,35 +440,7 @@ static void handle_pipe_readable(struct app_state *st) {
     size_t len = st->pipe_len;
     st->pipe_buf = NULL;
     close_pipe_read(st);
-
-    if (!text || len == 0) {
-        free(text);
-        return;
-    }
-    if (st->last_from_android &&
-        len == st->last_from_android_len &&
-        memcmp(text, st->last_from_android, len) == 0) {
-        free(text);
-        return;
-    }
-    if (st->last_from_niri &&
-        len == st->last_from_niri_len &&
-        memcmp(text, st->last_from_niri, len) == 0) {
-        free(text);
-        return;
-    }
-
-    free(st->last_from_niri);
-    st->last_from_niri = text;
-    st->last_from_niri_len = len;
-    free(st->last_from_android);
-    st->last_from_android = NULL;
-    st->last_from_android_len = 0;
-
-    if (send_frame_to_android(st, text, len)) {
-        fprintf(stderr, "anland-clipboard-bridge: niri->android (%zu bytes)\n", len);
-        fflush(stderr);
-    }
+    publish_desktop_clipboard(st, text, len);
 }
 
 static void ext_dev_finished(void *data, struct ext_data_control_device_v1 *dev) {
@@ -568,6 +609,176 @@ static bool handle_sock_readable(struct app_state *st) {
     }
 }
 
+#ifdef ANLAND_HAVE_X11_CLIPBOARD
+static void handle_x11_selection_request(struct app_state *st, const XSelectionRequestEvent *req) {
+    XSelectionEvent resp;
+    memset(&resp, 0, sizeof(resp));
+    resp.type = SelectionNotify;
+    resp.display = req->display;
+    resp.requestor = req->requestor;
+    resp.selection = req->selection;
+    resp.target = req->target;
+    resp.time = req->time;
+    resp.property = None;
+
+    Atom dest = (req->property != None) ? req->property : req->target;
+    if (req->selection == st->atom_clipboard && st->last_from_android && st->last_from_android_len > 0) {
+        if (req->target == st->atom_targets) {
+            Atom targets[5] = {
+                st->atom_targets,
+                st->atom_utf8,
+                st->atom_text_plain_utf8,
+                st->atom_text_plain,
+                XA_STRING,
+            };
+            XChangeProperty(st->xdpy, req->requestor, dest, XA_ATOM, 32,
+                            PropModeReplace, (const unsigned char *)targets, 5);
+            resp.property = dest;
+        } else if (req->target == st->atom_utf8 ||
+                   req->target == st->atom_text_plain_utf8 ||
+                   req->target == st->atom_text_plain ||
+                   req->target == XA_STRING) {
+            size_t len = st->last_from_android_len;
+            if (len > CLIP_MAX_BYTES) len = CLIP_MAX_BYTES;
+            XChangeProperty(st->xdpy, req->requestor, dest, req->target, 8,
+                            PropModeReplace, (const unsigned char *)st->last_from_android,
+                            (int)len);
+            resp.property = dest;
+        }
+    }
+
+    XSendEvent(st->xdpy, req->requestor, False, 0, (XEvent *)&resp);
+    XFlush(st->xdpy);
+}
+
+static void handle_x11_selection_notify(struct app_state *st, const XSelectionEvent *ev) {
+    if (ev->selection != st->atom_clipboard) return;
+    if (ev->property == None) {
+        if (st->x11_pending_target == st->atom_utf8) {
+            st->x11_pending_target = XA_STRING;
+            XConvertSelection(st->xdpy, st->atom_clipboard, XA_STRING,
+                              st->atom_prop, st->xwin, CurrentTime);
+            XFlush(st->xdpy);
+        }
+        return;
+    }
+
+    Atom actual_type = None;
+    int actual_fmt = 0;
+    unsigned long nitems = 0;
+    unsigned long bytes_after = 0;
+    unsigned char *prop = NULL;
+    if (XGetWindowProperty(st->xdpy, st->xwin, ev->property, 0,
+                           (long)(CLIP_MAX_BYTES / 4U), True, AnyPropertyType,
+                           &actual_type, &actual_fmt, &nitems, &bytes_after, &prop) != Success) {
+        return;
+    }
+    if (!prop) return;
+    if (actual_type != st->atom_incr && actual_fmt == 8 && nitems > 0) {
+        size_t len = (size_t)nitems;
+        if (len > CLIP_MAX_BYTES) len = CLIP_MAX_BYTES;
+        char *copy = malloc(len + 1U);
+        if (copy) {
+            memcpy(copy, prop, len);
+            copy[len] = '\0';
+            publish_desktop_clipboard(st, copy, len);
+        }
+    }
+    XFree(prop);
+}
+
+static int run_x11_bridge(struct app_state *st, const char *sock_path) {
+    const char *disp = getenv("DISPLAY");
+    if (!disp || disp[0] == '\0') disp = ":0";
+    st->xdpy = XOpenDisplay(disp);
+    if (!st->xdpy) {
+        fprintf(stderr, "anland-clipboard-bridge: XOpenDisplay(%s) failed\n", disp);
+        return 1;
+    }
+    int xfixes_err = 0;
+    if (!XFixesQueryExtension(st->xdpy, &st->xfixes_ev_base, &xfixes_err)) {
+        fprintf(stderr, "anland-clipboard-bridge: XFixes unavailable on %s\n", disp);
+        XCloseDisplay(st->xdpy);
+        st->xdpy = NULL;
+        return 1;
+    }
+
+    st->xwin = XCreateSimpleWindow(st->xdpy, DefaultRootWindow(st->xdpy), 0, 0, 1, 1, 0, 0, 0);
+    st->atom_clipboard = XInternAtom(st->xdpy, "CLIPBOARD", False);
+    st->atom_targets = XInternAtom(st->xdpy, "TARGETS", False);
+    st->atom_utf8 = XInternAtom(st->xdpy, "UTF8_STRING", False);
+    st->atom_text_plain_utf8 = XInternAtom(st->xdpy, "text/plain;charset=utf-8", False);
+    st->atom_text_plain = XInternAtom(st->xdpy, "text/plain", False);
+    st->atom_incr = XInternAtom(st->xdpy, "INCR", False);
+    st->atom_prop = XInternAtom(st->xdpy, "ANLAND_CLIPBOARD", False);
+
+    XFixesSelectSelectionInput(st->xdpy, st->xwin, st->atom_clipboard,
+                               XFixesSetSelectionOwnerNotifyMask);
+    XFlush(st->xdpy);
+
+    st->sock_fd = connect_unix_socket(sock_path);
+    if (st->sock_fd < 0) {
+        fprintf(stderr, "anland-clipboard-bridge: failed to connect %s: %s\n",
+                sock_path, strerror(errno));
+        XDestroyWindow(st->xdpy, st->xwin);
+        XCloseDisplay(st->xdpy);
+        st->xdpy = NULL;
+        return 1;
+    }
+
+    fprintf(stderr, "anland-clipboard-bridge: connected %s <-> X11 %s (XFixes)\n",
+            sock_path, disp);
+    fflush(stderr);
+
+    int x11_fd = ConnectionNumber(st->xdpy);
+    while (!g_stop) {
+        while (XPending(st->xdpy) > 0) {
+            XEvent ev;
+            XNextEvent(st->xdpy, &ev);
+            if (ev.type == SelectionRequest) {
+                handle_x11_selection_request(st, &ev.xselectionrequest);
+            } else if (ev.type == SelectionNotify) {
+                handle_x11_selection_notify(st, &ev.xselection);
+            } else if (ev.type == st->xfixes_ev_base + XFixesSelectionNotify) {
+                const XFixesSelectionNotifyEvent *sev = (const XFixesSelectionNotifyEvent *)&ev;
+                if (sev->selection == st->atom_clipboard &&
+                    sev->owner != None && sev->owner != st->xwin) {
+                    st->x11_pending_target = st->atom_utf8;
+                    XConvertSelection(st->xdpy, st->atom_clipboard, st->atom_utf8,
+                                      st->atom_prop, st->xwin, CurrentTime);
+                    XFlush(st->xdpy);
+                }
+            }
+        }
+        XFlush(st->xdpy);
+
+        struct pollfd pfds[2] = {
+            {.fd = x11_fd, .events = POLLIN, .revents = 0},
+            {.fd = st->sock_fd, .events = POLLIN, .revents = 0},
+        };
+        int pr = poll(pfds, 2U, -1);
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (pfds[0].revents & (POLLERR | POLLHUP)) break;
+        if (pfds[1].revents & (POLLERR | POLLHUP)) break;
+        if (pfds[1].revents & POLLIN) {
+            if (!handle_sock_readable(st)) break;
+        }
+    }
+
+    close(st->sock_fd);
+    free(st->rx_buf);
+    free(st->last_from_android);
+    free(st->last_from_niri);
+    XDestroyWindow(st->xdpy, st->xwin);
+    XCloseDisplay(st->xdpy);
+    st->xdpy = NULL;
+    return 0;
+}
+#endif
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -602,10 +813,18 @@ int main(int argc, char **argv) {
     wl_display_roundtrip(st.dpy);
 
     if (!st.seat || (!st.ext_mgr && !st.wlr_mgr)) {
-        fprintf(stderr, "anland-clipboard-bridge: missing globals seat=%p ext_mgr=%p wlr_mgr=%p\n",
-                (void *)st.seat, (void *)st.ext_mgr, (void *)st.wlr_mgr);
+        if (st.seat) wl_seat_destroy(st.seat);
+        if (st.reg) wl_registry_destroy(st.reg);
         wl_display_disconnect(st.dpy);
+        st.seat = NULL;
+        st.reg = NULL;
+        st.dpy = NULL;
+#ifdef ANLAND_HAVE_X11_CLIPBOARD
+        return run_x11_bridge(&st, sock_path);
+#else
+        fprintf(stderr, "anland-clipboard-bridge: missing globals ext_mgr/wlr_mgr\n");
         return 1;
+#endif
     }
     if (st.ext_mgr) {
         st.use_wlr = false;
