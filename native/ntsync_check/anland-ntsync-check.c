@@ -3,6 +3,15 @@
 #include <fcntl.h>
 #if defined(__has_include) && __has_include(<linux/ntsync.h>)
 #include <linux/ntsync.h>
+#ifndef NTSYNC_IOC_READ_SEM
+#define NTSYNC_IOC_READ_SEM NTSYNC_IOC_SEM_READ
+#endif
+#ifndef NTSYNC_IOC_READ_MUTEX
+#define NTSYNC_IOC_READ_MUTEX NTSYNC_IOC_MUTEX_READ
+#endif
+#ifndef NTSYNC_IOC_READ_EVENT
+#define NTSYNC_IOC_READ_EVENT NTSYNC_IOC_EVENT_READ
+#endif
 #else
 #include <linux/ioctl.h>
 #include <linux/types.h>

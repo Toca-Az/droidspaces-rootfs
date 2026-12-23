@@ -7,6 +7,8 @@ find_package(Threads REQUIRED)
 
 pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
 pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
+pkg_check_modules(X11 IMPORTED_TARGET x11)
+pkg_check_modules(XFIXES IMPORTED_TARGET xfixes)
 
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 
@@ -91,6 +93,10 @@ add_executable(anland-clipboard-bridge
 set_target_properties(anland-clipboard-bridge PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
 target_include_directories(anland-clipboard-bridge PRIVATE "${CLIP_GEN_DIR}")
 target_link_libraries(anland-clipboard-bridge PRIVATE PkgConfig::WAYLAND_CLIENT)
+if(X11_FOUND AND XFIXES_FOUND)
+    target_compile_definitions(anland-clipboard-bridge PRIVATE ANLAND_HAVE_X11_CLIPBOARD=1)
+    target_link_libraries(anland-clipboard-bridge PRIVATE PkgConfig::X11 PkgConfig::XFIXES)
+endif()
 target_compile_options(anland-clipboard-bridge PRIVATE ${ANLAND_C_FLAGS})
 
 # --- 4. input_udev_sync ---
@@ -121,12 +127,26 @@ set_target_properties(anland_xwayland_dmabuf PROPERTIES C_STANDARD 11 C_STANDARD
 target_link_libraries(anland_xwayland_dmabuf PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
 target_compile_options(anland_xwayland_dmabuf PRIVATE ${ANLAND_C_FLAGS})
 
+add_library(anland_mdk_touch SHARED
+    native/shims/anland_mdk_touch.c
+)
+set_target_properties(anland_mdk_touch PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_link_libraries(anland_mdk_touch PRIVATE ${CMAKE_DL_LIBS})
+target_compile_options(anland_mdk_touch PRIVATE ${ANLAND_C_FLAGS})
+
 # --- 6. ntsync_check ---
 add_executable(anland-ntsync-check
     native/ntsync_check/anland-ntsync-check.c
 )
 set_target_properties(anland-ntsync-check PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
 target_compile_options(anland-ntsync-check PRIVATE ${ANLAND_C_FLAGS})
+
+# --- 7. sock_watch (zero-polling inotify + pidfd watcher) ---
+add_executable(anland-sock-watch
+    native/sock_watch/anland-sock-watch.c
+)
+set_target_properties(anland-sock-watch PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_compile_options(anland-sock-watch PRIVATE ${ANLAND_C_FLAGS})
 
 # --- Install targets ---
 install(TARGETS
@@ -135,6 +155,7 @@ install(TARGETS
     anland-clipboard-bridge
     anland-input-udev-sync
     anland-ntsync-check
+    anland-sock-watch
     RUNTIME DESTINATION usr/local/bin
 )
 
@@ -143,6 +164,7 @@ install(TARGETS
     anland_niri_env_isolate
     anland_steam_env
     anland_xwayland_dmabuf
+    anland_mdk_touch
     LIBRARY DESTINATION usr/local/lib
 )
 
@@ -170,6 +192,11 @@ install(DIRECTORY overlay/etc/anland/profiles/
 install(FILES
     overlay/etc/profile.d/anland-env.sh
     DESTINATION etc/profile.d
+)
+
+install(FILES
+    overlay/etc/firefox/policies/policies.json
+    DESTINATION etc/firefox/policies
 )
 
 install(FILES
