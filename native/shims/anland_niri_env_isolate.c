@@ -26,35 +26,111 @@ static bool should_strip_env_entry(const char *entry)
     if (!entry)
         return false;
     return strncmp(entry, "FD_MESA_DEBUG=", 14) == 0 ||
-           strncmp(entry, "ANLAND_PRELOAD_ONCE=", 20) == 0;
+           strncmp(entry, "ANLAND_PRELOAD_ONCE=", 20) == 0 ||
+           strncmp(entry, "ANLAND_CHILD_PRELOAD=", 21) == 0;
 }
 
-static char **filter_envp(char *const envp[], char ***heap_out)
+/*
+ * Parse ANLAND_CHILD_PRELOAD="<target_basename>:<preload_lib_path>".
+ * Returns the library path if `target` matches <target_basename> and the
+ * library is readable; otherwise returns NULL.
+ */
+static const char *match_child_preload(const char *target)
+{
+    if (!target)
+        return NULL;
+    const char *spec = getenv("ANLAND_CHILD_PRELOAD");
+    if (!spec || !*spec)
+        return NULL;
+    const char *sep = strchr(spec, ':');
+    if (!sep || sep == spec || !sep[1])
+        return NULL;
+
+    const char *base = strrchr(target, '/');
+    const char *name = base ? (base + 1) : target;
+    size_t target_len = (size_t)(sep - spec);
+    if (strlen(name) != target_len || strncmp(name, spec, target_len) != 0)
+        return NULL;
+
+    const char *lib_path = sep + 1;
+    if (access(lib_path, R_OK) != 0)
+        return NULL;
+    return lib_path;
+}
+
+static char **filter_envp(const char *target,
+                          char *const envp[],
+                          char ***heap_out,
+                          char **preload_buf_out)
 {
     *heap_out = NULL;
+    *preload_buf_out = NULL;
     if (!envp)
         return NULL;
 
+    const char *child_preload = match_child_preload(target);
+
     size_t count = 0;
     bool has_stripped = false;
+    const char *existing_preload = NULL;
     for (size_t i = 0; envp[i] != NULL; ++i) {
-        if (should_strip_env_entry(envp[i]))
+        if (should_strip_env_entry(envp[i])) {
             has_stripped = true;
-        else
+        } else {
+            if (strncmp(envp[i], "LD_PRELOAD=", 11) == 0)
+                existing_preload = envp[i];
             ++count;
+        }
     }
-    if (!has_stripped)
+
+    bool need_append = false;
+    bool need_new_preload = false;
+    if (child_preload) {
+        if (!existing_preload) {
+            need_new_preload = true;
+        } else if (strstr(existing_preload + 11, child_preload) == NULL) {
+            need_append = true;
+        }
+    }
+
+    if (!has_stripped && !need_new_preload && !need_append)
         return (char **)envp;
 
-    char **filtered = (char **)malloc((count + 1) * sizeof(char *));
+    size_t extra = need_new_preload ? 1 : 0;
+    char **filtered = (char **)malloc((count + extra + 1) * sizeof(char *));
     if (!filtered)
         return (char **)envp;
 
+    if (need_append || need_new_preload) {
+        const char *val = existing_preload ? (existing_preload + 11) : "";
+        size_t val_len = strlen(val);
+        size_t lib_len = strlen(child_preload);
+        bool need_colon = (val_len > 0 && val[val_len - 1] != ':');
+        size_t total = 11 + val_len + (need_colon ? 1 : 0) + lib_len + 1;
+        char *buf = (char *)malloc(total);
+        if (buf) {
+            memcpy(buf, "LD_PRELOAD=", 11);
+            memcpy(buf + 11, val, val_len);
+            size_t pos = 11 + val_len;
+            if (need_colon)
+                buf[pos++] = ':';
+            memcpy(buf + pos, child_preload, lib_len + 1);
+            *preload_buf_out = buf;
+        }
+    }
+
     size_t j = 0;
     for (size_t i = 0; envp[i] != NULL; ++i) {
-        if (!should_strip_env_entry(envp[i]))
+        if (should_strip_env_entry(envp[i]))
+            continue;
+        if (need_append && envp[i] == existing_preload && *preload_buf_out) {
+            filtered[j++] = *preload_buf_out;
+        } else {
             filtered[j++] = envp[i];
+        }
     }
+    if (need_new_preload && *preload_buf_out)
+        filtered[j++] = *preload_buf_out;
     filtered[j] = NULL;
     *heap_out = filtered;
     return filtered;
@@ -87,9 +163,11 @@ int pidfd_spawnp(int *pidfd,
     }
 
     char **heap_env = NULL;
-    char **clean_env = filter_envp(envp, &heap_env);
+    char *preload_buf = NULL;
+    char **clean_env = filter_envp(file, envp, &heap_env, &preload_buf);
     int rc = real_fn(pidfd, file, facts, attrp, argv, clean_env);
     free(heap_env);
+    free(preload_buf);
     return rc;
 }
 
@@ -108,9 +186,11 @@ int posix_spawnp(pid_t *pid,
         return ENOSYS;
 
     char **heap_env = NULL;
-    char **clean_env = filter_envp(envp, &heap_env);
+    char *preload_buf = NULL;
+    char **clean_env = filter_envp(file, envp, &heap_env, &preload_buf);
     int rc = real_fn(pid, file, facts, attrp, argv, clean_env);
     free(heap_env);
+    free(preload_buf);
     return rc;
 }
 
@@ -129,9 +209,11 @@ int posix_spawn(pid_t *pid,
         return ENOSYS;
 
     char **heap_env = NULL;
-    char **clean_env = filter_envp(envp, &heap_env);
+    char *preload_buf = NULL;
+    char **clean_env = filter_envp(path, envp, &heap_env, &preload_buf);
     int rc = real_fn(pid, path, facts, attrp, argv, clean_env);
     free(heap_env);
+    free(preload_buf);
     return rc;
 }
 
@@ -146,10 +228,12 @@ int execve(const char *pathname, char *const argv[], char *const envp[])
     }
 
     char **heap_env = NULL;
-    char **clean_env = filter_envp(envp, &heap_env);
+    char *preload_buf = NULL;
+    char **clean_env = filter_envp(pathname, envp, &heap_env, &preload_buf);
     int rc = real_fn(pathname, argv, clean_env);
     int saved_errno = errno;
     free(heap_env);
+    free(preload_buf);
     errno = saved_errno;
     return rc;
 }
@@ -165,10 +249,12 @@ int execvpe(const char *file, char *const argv[], char *const envp[])
     }
 
     char **heap_env = NULL;
-    char **clean_env = filter_envp(envp, &heap_env);
+    char *preload_buf = NULL;
+    char **clean_env = filter_envp(file, envp, &heap_env, &preload_buf);
     int rc = real_fn(file, argv, clean_env);
     int saved_errno = errno;
     free(heap_env);
+    free(preload_buf);
     errno = saved_errno;
     return rc;
 }
@@ -184,10 +270,12 @@ int execvp(const char *file, char *const argv[])
     }
 
     char **heap_env = NULL;
-    char **clean_env = filter_envp(environ, &heap_env);
+    char *preload_buf = NULL;
+    char **clean_env = filter_envp(file, environ, &heap_env, &preload_buf);
     int rc = real_execvpe(file, argv, clean_env);
     int saved_errno = errno;
     free(heap_env);
+    free(preload_buf);
     errno = saved_errno;
     return rc;
 }
