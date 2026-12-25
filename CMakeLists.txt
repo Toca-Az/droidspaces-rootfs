@@ -185,6 +185,7 @@ install(PROGRAMS
     overlay/usr/local/bin/wayshim-run
     overlay/usr/local/bin/Xwayland
     overlay/usr/local/bin/steam
+    overlay/usr/local/bin/steam-desktop
     DESTINATION usr/local/bin
 )
 

@@ -221,8 +221,9 @@ resolve_xauth() {
 }
 
 grant_xhost() {
-    command -v xhost >/dev/null 2>&1 || return 0
     [ -S /tmp/.X11-unix/X0 ] || return 0
+    chmod 0777 /tmp/.X11-unix/X0 2>/dev/null || true
+    command -v xhost >/dev/null 2>&1 || return 0
     local _xauth=""
     _xauth=$(resolve_xauth || true)
     if env ${XAUTHORITY:+XAUTHORITY="$XAUTHORITY"} ${_xauth:+XAUTHORITY="$_xauth"} DISPLAY=:0 xhost +local: >/dev/null 2>&1; then
