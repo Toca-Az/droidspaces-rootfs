@@ -8,11 +8,11 @@ input {
     }
 
     touch {
-        map-to-output "anland-0"
+        map-to-output "wayshim-0"
     }
 
     tablet {
-        map-to-output "anland-0"
+        map-to-output "wayshim-0"
     }
 
     touchpad {

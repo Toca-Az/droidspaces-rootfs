@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
     std::string runtime_dir;
     if (const char* env_rt = std::getenv("XDG_RUNTIME_DIR"); env_rt && env_rt[0] != '\0') {
         runtime_dir = env_rt;
-    } else if (const char* host_rt = std::getenv("ANLAND_HOST_RUNTIME_DIR"); host_rt && host_rt[0] != '\0') {
+    } else if (const char* host_rt = std::getenv("WAYSHIM_HOST_RUNTIME_DIR"); host_rt && host_rt[0] != '\0') {
         runtime_dir = host_rt;
     } else {
         runtime_dir = "/run/user/1000";
@@ -58,12 +58,12 @@ int main(int argc, char** argv) {
 
     wl_proxy::ProxyServer server;
     if (!server.init(listen_path, upstream_path)) {
-        std::fprintf(stderr, "anland-wayland-proxy: failed to init (%s -> %s)\n",
+        std::fprintf(stderr, "wayshim-wayland-proxy: failed to init (%s -> %s)\n",
                      listen_path.c_str(), upstream_path.c_str());
         return 1;
     }
 
-    std::fprintf(stderr, "anland-wayland-proxy: listening on %s -> %s\n",
+    std::fprintf(stderr, "wayshim-wayland-proxy: listening on %s -> %s\n",
                  listen_path.c_str(), upstream_path.c_str());
     return server.run();
 }

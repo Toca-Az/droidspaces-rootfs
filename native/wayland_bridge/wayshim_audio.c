@@ -1,5 +1,5 @@
 #define _GNU_SOURCE
-#include "anland_audio.h"
+#include "wayshim_audio.h"
 #include "protocol.h"
 
 #include <errno.h>
@@ -30,7 +30,7 @@
 /* Retry cadence after the PipeWire connection is lost (sound service restart, etc). */
 #define RECONNECT_SECS    1
 
-struct anland_audio {
+struct wayshim_audio {
     struct pw_thread_loop *loop;
     struct pw_context     *context;
     struct pw_core        *core;
@@ -65,7 +65,7 @@ struct anland_audio {
     uint8_t                rx[MAX_DGRAM];
 };
 
-static struct anland_audio *g_audio = NULL;
+static struct wayshim_audio *g_audio = NULL;
 
 static int connect_stream(struct pw_stream *stream, enum spa_direction direction,
                           uint32_t rate, uint32_t channels, uint32_t quantum);
@@ -75,12 +75,12 @@ static void set_latency(struct pw_stream *stream, uint32_t quantum, uint32_t rat
 
 /* ---- mic ring buffer (single-threaded: loop thread only) ---- */
 
-static void ring_reset(struct anland_audio *a)
+static void ring_reset(struct wayshim_audio *a)
 {
     a->ring_head = a->ring_tail = a->ring_fill = 0;
 }
 
-static void ring_write(struct anland_audio *a, const uint8_t *p, size_t n)
+static void ring_write(struct wayshim_audio *a, const uint8_t *p, size_t n)
 {
     if (n > a->ring_size) {           /* keep only the newest ring_size bytes */
         p += n - a->ring_size;
@@ -100,7 +100,7 @@ static void ring_write(struct anland_audio *a, const uint8_t *p, size_t n)
     a->ring_fill += n;
 }
 
-static size_t ring_read(struct anland_audio *a, uint8_t *p, size_t n)
+static size_t ring_read(struct wayshim_audio *a, uint8_t *p, size_t n)
 {
     size_t got = n < a->ring_fill ? n : a->ring_fill;
     size_t first = a->ring_size - a->ring_tail;
@@ -115,7 +115,7 @@ static size_t ring_read(struct anland_audio *a, uint8_t *p, size_t n)
 
 /* The caller holds the thread-loop lock, or is executing on that loop. The io
  * source owns audio_fd, so destroying it also closes the duplicated descriptor. */
-static void detach_audio_fd_locked(struct anland_audio *a)
+static void detach_audio_fd_locked(struct wayshim_audio *a)
 {
     struct spa_source *io = a->io;
     a->io = NULL;
@@ -132,7 +132,7 @@ static void detach_audio_fd_locked(struct anland_audio *a)
  * the consumer plays it. Dropped (still drained) while detached. */
 static void on_capture_process(void *data)
 {
-    struct anland_audio *a = data;
+    struct wayshim_audio *a = data;
     struct pw_buffer *b = pw_stream_dequeue_buffer(a->capture);
     if (!b)
         return;
@@ -156,7 +156,7 @@ static void on_capture_process(void *data)
  * when the ring underruns or while detached, so the source never glitches/vanishes. */
 static void on_source_process(void *data)
 {
-    struct anland_audio *a = data;
+    struct wayshim_audio *a = data;
     struct pw_buffer *b = pw_stream_dequeue_buffer(a->source);
     if (!b)
         return;
@@ -185,17 +185,17 @@ static const struct pw_stream_events capture_events = {
 
 static void on_source_add_buffer(void *data, struct pw_buffer *b)
 {
-    struct anland_audio *a = data;
+    struct wayshim_audio *a = data;
     pw_stream_queue_buffer(a->source, b);
 }
 
 static void on_source_state_changed(void *data, enum pw_stream_state old,
                                     enum pw_stream_state state, const char *error)
 {
-    struct anland_audio *a = data;
+    struct wayshim_audio *a = data;
     (void)old;
     (void)error;
-    fprintf(stderr, "anland-audio: mic source state %s -> %s\n",
+    fprintf(stderr, "wayshim-audio: mic source state %s -> %s\n",
             pw_stream_state_as_string(old), pw_stream_state_as_string(state));
 
     if (state == PW_STREAM_STATE_STREAMING) {
@@ -203,7 +203,7 @@ static void on_source_state_changed(void *data, enum pw_stream_state old,
         if (!a->mic_recording && a->audio_fd >= 0) {
             struct audio_msg h = { .type = AUDIO_MSG_MIC_START, .size = 0 };
             send(a->audio_fd, &h, sizeof(h), MSG_DONTWAIT | MSG_NOSIGNAL);
-            fprintf(stderr, "anland-audio: START_RECORD mic (state STREAMING)\n");
+            fprintf(stderr, "wayshim-audio: START_RECORD mic (state STREAMING)\n");
             a->mic_recording = true;
         }
     } else if (state == PW_STREAM_STATE_PAUSED) {
@@ -211,7 +211,7 @@ static void on_source_state_changed(void *data, enum pw_stream_state old,
         if (a->mic_recording && a->audio_fd >= 0) {
             struct audio_msg h = { .type = AUDIO_MSG_MIC_STOP, .size = 0 };
             send(a->audio_fd, &h, sizeof(h), MSG_DONTWAIT | MSG_NOSIGNAL);
-            fprintf(stderr, "anland-audio: STOP_RECORD mic (state PAUSED)\n");
+            fprintf(stderr, "wayshim-audio: STOP_RECORD mic (state PAUSED)\n");
             a->mic_recording = false;
         }
         ring_reset(a);
@@ -236,14 +236,14 @@ static const struct pw_stream_events source_events = {
  * unset field as a change and re-plug on every announcement. (One bug was a CAPTURE
  * announce with channels==0 defaulting to 2, never matching the mono source.)
  *
- * Every change is applied IN PLACE -- the node object (anland-speaker / anland-mic) is
+ * Every change is applied IN PLACE -- the node object (wayshim-speaker / wayshim-mic) is
  * never destroyed, so WirePlumber/plasma-pa keep their default reference and never log
- * "No object for name anland-speaker". A rate/channels change renegotiates the port
+ * "No object for name wayshim-speaker". A rate/channels change renegotiates the port
  * format via pw_stream_update_params(); a quantum-only change (AAudio's framesPerBurst
  * legitimately varies between opens) just updates node.latency. Neither disconnects.
  *
  * Runs on the loop thread, so the pw_stream calls are safe. */
-static void apply_format(struct anland_audio *a, const struct audio_format *f)
+static void apply_format(struct wayshim_audio *a, const struct audio_format *f)
 {
     const bool playback = (f->role == AUDIO_ROLE_PLAYBACK);
     const uint32_t rate = f->rate ? f->rate : DEFAULT_RATE;
@@ -294,7 +294,7 @@ static void apply_format(struct anland_audio *a, const struct audio_format *f)
 /* Mic PCM / format announcements arriving from the consumer. Runs on the loop thread. */
 static void on_audio_readable(void *data, int fd, uint32_t mask)
 {
-    struct anland_audio *a = data;
+    struct wayshim_audio *a = data;
     if (fd != a->audio_fd)
         return;
     if (mask & (SPA_IO_ERR | SPA_IO_HUP)) {
@@ -356,7 +356,7 @@ static void on_audio_readable(void *data, int fd, uint32_t mask)
 
 /* ---- PipeWire connection lifecycle (build / teardown / auto-reconnect) ---- */
 
-static void arm_reconnect(struct anland_audio *a)
+static void arm_reconnect(struct wayshim_audio *a)
 {
     struct timespec val = { .tv_sec = RECONNECT_SECS, .tv_nsec = 0 };
     pw_loop_update_timer(pw_thread_loop_get_loop(a->loop), a->reconnect_timer,
@@ -369,7 +369,7 @@ static void arm_reconnect(struct anland_audio *a)
  * keeps working and resumes the moment PipeWire is back. */
 static void on_core_error(void *data, uint32_t id, int seq, int res, const char *message)
 {
-    struct anland_audio *a = data;
+    struct wayshim_audio *a = data;
     (void)seq;
     (void)message;
     if (id == PW_ID_CORE && res == -EPIPE) {
@@ -433,7 +433,7 @@ static int connect_stream(struct pw_stream *stream, enum spa_direction direction
 
 /* Tear down the core proxy and both streams, leaving the loop, context, timer, mic
  * ring and audio-socket io source intact. Idempotent. */
-static void teardown_pw(struct anland_audio *a)
+static void teardown_pw(struct wayshim_audio *a)
 {
     if (a->capture) {
         spa_hook_remove(&a->capture_listener);
@@ -453,7 +453,7 @@ static void teardown_pw(struct anland_audio *a)
 }
 
 /* (Re)connect the core and (re)create both streams. Returns 0 on success. */
-static int build_pw(struct anland_audio *a)
+static int build_pw(struct wayshim_audio *a)
 {
     a->core = pw_context_connect(a->context, NULL, 0);
     if (!a->core)
@@ -464,12 +464,12 @@ static int build_pw(struct anland_audio *a)
      * the auto-null "Dummy Output": apps play into this Audio/Sink, WirePlumber makes
      * it the default (high priority beats auto_null), and on_capture_process receives
      * the mixed PCM directly -- no monitor capture, nothing bound to the dummy. */
-    a->capture = pw_stream_new(a->core, "anland-speaker",
+    a->capture = pw_stream_new(a->core, "wayshim-speaker",
         pw_properties_new(
             PW_KEY_MEDIA_TYPE, "Audio",
             PW_KEY_MEDIA_CLASS, "Audio/Sink",
-            PW_KEY_NODE_NAME, "anland-speaker",
-            PW_KEY_NODE_DESCRIPTION, "Anland remote speaker",
+            PW_KEY_NODE_NAME, "wayshim-speaker",
+            PW_KEY_NODE_DESCRIPTION, "Wayshim remote speaker",
             PW_KEY_PRIORITY_SESSION, "1010",   /* outrank the auto-null dummy sink */
             PW_KEY_PRIORITY_DRIVER, "1010",
             NULL));
@@ -478,12 +478,12 @@ static int build_pw(struct anland_audio *a)
     pw_stream_add_listener(a->capture, &a->capture_listener, &capture_events, a);
 
     /* Expose the Android mic to Linux apps as a recordable source. */
-    a->source = pw_stream_new(a->core, "anland-mic",
+    a->source = pw_stream_new(a->core, "wayshim-mic",
         pw_properties_new(
             PW_KEY_MEDIA_TYPE, "Audio",
             PW_KEY_MEDIA_CLASS, "Audio/Source",
-            PW_KEY_NODE_NAME, "anland-mic",
-            PW_KEY_NODE_DESCRIPTION, "Anland remote microphone",
+            PW_KEY_NODE_NAME, "wayshim-mic",
+            PW_KEY_NODE_DESCRIPTION, "Wayshim remote microphone",
             PW_KEY_PRIORITY_SESSION, "1010",   /* outrank the auto-null dummy source */
             PW_KEY_PRIORITY_DRIVER, "1010",
             NULL));
@@ -503,7 +503,7 @@ static int build_pw(struct anland_audio *a)
 
 static void on_reconnect_timer(void *data, uint64_t expirations)
 {
-    struct anland_audio *a = data;
+    struct wayshim_audio *a = data;
     (void)expirations;
     if (a->pw_connected)
         return;
@@ -521,11 +521,11 @@ static void on_reconnect_timer(void *data, uint64_t expirations)
 
 static int s_saved_audio_fd = -1;
 
-void anland_audio_set_fd(int audio_fd)
+void wayshim_audio_set_fd(int audio_fd)
 {
     s_saved_audio_fd = audio_fd;
-    fprintf(stderr, "anland-audio: audio_fd set to %d\n", audio_fd);
-    struct anland_audio *a = g_audio;
+    fprintf(stderr, "wayshim-audio: audio_fd set to %d\n", audio_fd);
+    struct wayshim_audio *a = g_audio;
     if (!a)
         return;
 
@@ -548,7 +548,7 @@ void anland_audio_set_fd(int audio_fd)
                 if (a->mic_streaming && !a->mic_recording) {
                     struct audio_msg h = { .type = AUDIO_MSG_MIC_START, .size = 0 };
                     send(a->audio_fd, &h, sizeof(h), MSG_DONTWAIT | MSG_NOSIGNAL);
-                    fprintf(stderr, "anland-audio: START_RECORD mic (on late fd bind)\n");
+                    fprintf(stderr, "wayshim-audio: START_RECORD mic (on late fd bind)\n");
                     a->mic_recording = true;
                 }
             } else {
@@ -560,14 +560,14 @@ void anland_audio_set_fd(int audio_fd)
     pw_thread_loop_unlock(a->loop);
 }
 
-int anland_audio_start(void)
+int wayshim_audio_start(void)
 {
     if (g_audio)
         return 0;
 
     pw_init(NULL, NULL);
 
-    struct anland_audio *a = calloc(1, sizeof(*a));
+    struct wayshim_audio *a = calloc(1, sizeof(*a));
     if (!a)
         return -1;
     a->audio_fd = -1;
@@ -581,7 +581,7 @@ int anland_audio_start(void)
         goto fail;
     a->android_cap_channels = 1;
 
-    a->loop = pw_thread_loop_new("anland-audio", NULL);
+    a->loop = pw_thread_loop_new("wayshim-audio", NULL);
     if (!a->loop)
         goto fail;
 
@@ -611,7 +611,7 @@ int anland_audio_start(void)
 
     g_audio = a;
     if (s_saved_audio_fd >= 0) {
-        anland_audio_set_fd(s_saved_audio_fd);
+        wayshim_audio_set_fd(s_saved_audio_fd);
     }
     return 0;
 
@@ -628,9 +628,9 @@ fail:
     return -1;
 }
 
-void anland_audio_stop(void)
+void wayshim_audio_stop(void)
 {
-    struct anland_audio *a = g_audio;
+    struct wayshim_audio *a = g_audio;
     if (!a)
         return;
     g_audio = NULL;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(anland_container_runtime VERSION 0.1.0 LANGUAGES C CXX)
+project(wayshim_container_runtime VERSION 0.1.0 LANGUAGES C CXX)
 
 include(CTest)
 find_package(PkgConfig REQUIRED)
@@ -18,29 +18,29 @@ if(NOT EXISTS "${EXT_DATA_CONTROL_XML}")
     message(FATAL_ERROR "Missing ext-data-control-v1.xml at ${EXT_DATA_CONTROL_XML}")
 endif()
 
-set(ANLAND_C_FLAGS
+set(WAYSHIM_C_FLAGS
     -Wall
     -Wextra
     -Werror
 )
 
 # --- 1. wayland_bridge + dmabuf preload ---
-add_executable(anland-wayland-bridge
-    native/wayland_bridge/anland_wayland_bridge.c
-    native/wayland_bridge/anland_audio.c
-    native/wayland_bridge/anland_camera.c
+add_executable(wayshim-wayland-bridge
+    native/wayland_bridge/wayshim_wayland_bridge.c
+    native/wayland_bridge/wayshim_audio.c
+    native/wayland_bridge/wayshim_camera.c
 )
-set_target_properties(anland-wayland-bridge PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-target_include_directories(anland-wayland-bridge PRIVATE native/wayland_bridge)
-target_link_libraries(anland-wayland-bridge PRIVATE PkgConfig::PIPEWIRE Threads::Threads)
-target_compile_options(anland-wayland-bridge PRIVATE ${ANLAND_C_FLAGS})
+set_target_properties(wayshim-wayland-bridge PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_include_directories(wayshim-wayland-bridge PRIVATE native/wayland_bridge)
+target_link_libraries(wayshim-wayland-bridge PRIVATE PkgConfig::PIPEWIRE Threads::Threads)
+target_compile_options(wayshim-wayland-bridge PRIVATE ${WAYSHIM_C_FLAGS})
 
-add_library(anland_dmabuf_preload SHARED
-    native/wayland_bridge/anland_dmabuf_preload.c
+add_library(wayshim_dmabuf_preload SHARED
+    native/wayland_bridge/wayshim_dmabuf_preload.c
 )
-set_target_properties(anland_dmabuf_preload PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-target_link_libraries(anland_dmabuf_preload PRIVATE ${CMAKE_DL_LIBS})
-target_compile_options(anland_dmabuf_preload PRIVATE ${ANLAND_C_FLAGS})
+set_target_properties(wayshim_dmabuf_preload PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_link_libraries(wayshim_dmabuf_preload PRIVATE ${CMAKE_DL_LIBS})
+target_compile_options(wayshim_dmabuf_preload PRIVATE ${WAYSHIM_C_FLAGS})
 
 # --- 2. wayland_proxy (+ CTest smoke test) ---
 add_subdirectory(native/wayland_proxy)
@@ -83,122 +83,122 @@ add_custom_command(
     VERBATIM
 )
 
-add_executable(anland-clipboard-bridge
-    native/clipboard_bridge/anland-clipboard-bridge.c
+add_executable(wayshim-clipboard-bridge
+    native/clipboard_bridge/wayshim-clipboard-bridge.c
     "${EXT_DATA_CONTROL_C}"
     "${EXT_DATA_CONTROL_H}"
     "${WLR_DATA_CONTROL_C}"
     "${WLR_DATA_CONTROL_H}"
 )
-set_target_properties(anland-clipboard-bridge PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-target_include_directories(anland-clipboard-bridge PRIVATE "${CLIP_GEN_DIR}")
-target_link_libraries(anland-clipboard-bridge PRIVATE PkgConfig::WAYLAND_CLIENT)
+set_target_properties(wayshim-clipboard-bridge PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_include_directories(wayshim-clipboard-bridge PRIVATE "${CLIP_GEN_DIR}")
+target_link_libraries(wayshim-clipboard-bridge PRIVATE PkgConfig::WAYLAND_CLIENT)
 if(X11_FOUND AND XFIXES_FOUND)
-    target_compile_definitions(anland-clipboard-bridge PRIVATE ANLAND_HAVE_X11_CLIPBOARD=1)
-    target_link_libraries(anland-clipboard-bridge PRIVATE PkgConfig::X11 PkgConfig::XFIXES)
+    target_compile_definitions(wayshim-clipboard-bridge PRIVATE WAYSHIM_HAVE_X11_CLIPBOARD=1)
+    target_link_libraries(wayshim-clipboard-bridge PRIVATE PkgConfig::X11 PkgConfig::XFIXES)
 endif()
-target_compile_options(anland-clipboard-bridge PRIVATE ${ANLAND_C_FLAGS})
+target_compile_options(wayshim-clipboard-bridge PRIVATE ${WAYSHIM_C_FLAGS})
 
 # --- 4. input_udev_sync ---
-add_executable(anland-input-udev-sync
-    native/input_udev_sync/anland-input-udev-sync.c
+add_executable(wayshim-input-udev-sync
+    native/input_udev_sync/wayshim-input-udev-sync.c
 )
-set_target_properties(anland-input-udev-sync PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-target_compile_options(anland-input-udev-sync PRIVATE ${ANLAND_C_FLAGS})
+set_target_properties(wayshim-input-udev-sync PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_compile_options(wayshim-input-udev-sync PRIVATE ${WAYSHIM_C_FLAGS})
 
 # --- 5. LD_PRELOAD shims ---
-add_library(anland_niri_env_isolate SHARED
-    native/shims/anland_niri_env_isolate.c
+add_library(wayshim_niri_env_isolate SHARED
+    native/shims/wayshim_niri_env_isolate.c
 )
-set_target_properties(anland_niri_env_isolate PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-target_link_libraries(anland_niri_env_isolate PRIVATE ${CMAKE_DL_LIBS})
-target_compile_options(anland_niri_env_isolate PRIVATE ${ANLAND_C_FLAGS})
+set_target_properties(wayshim_niri_env_isolate PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_link_libraries(wayshim_niri_env_isolate PRIVATE ${CMAKE_DL_LIBS})
+target_compile_options(wayshim_niri_env_isolate PRIVATE ${WAYSHIM_C_FLAGS})
 
-add_library(anland_steam_env SHARED
-    native/shims/anland_steam_env.c
+add_library(wayshim_steam_env SHARED
+    native/shims/wayshim_steam_env.c
 )
-set_target_properties(anland_steam_env PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-target_compile_options(anland_steam_env PRIVATE ${ANLAND_C_FLAGS})
+set_target_properties(wayshim_steam_env PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_compile_options(wayshim_steam_env PRIVATE ${WAYSHIM_C_FLAGS})
 
-add_library(anland_xwayland_dmabuf SHARED
-    native/shims/anland_xwayland_dmabuf.c
+add_library(wayshim_xwayland_dmabuf SHARED
+    native/shims/wayshim_xwayland_dmabuf.c
 )
-set_target_properties(anland_xwayland_dmabuf PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-target_link_libraries(anland_xwayland_dmabuf PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
-target_compile_options(anland_xwayland_dmabuf PRIVATE ${ANLAND_C_FLAGS})
+set_target_properties(wayshim_xwayland_dmabuf PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_link_libraries(wayshim_xwayland_dmabuf PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
+target_compile_options(wayshim_xwayland_dmabuf PRIVATE ${WAYSHIM_C_FLAGS})
 
-add_library(anland_mdk_touch SHARED
-    native/shims/anland_mdk_touch.c
+add_library(wayshim_mdk_touch SHARED
+    native/shims/wayshim_mdk_touch.c
 )
-set_target_properties(anland_mdk_touch PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-target_link_libraries(anland_mdk_touch PRIVATE ${CMAKE_DL_LIBS})
-target_compile_options(anland_mdk_touch PRIVATE ${ANLAND_C_FLAGS})
+set_target_properties(wayshim_mdk_touch PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_link_libraries(wayshim_mdk_touch PRIVATE ${CMAKE_DL_LIBS})
+target_compile_options(wayshim_mdk_touch PRIVATE ${WAYSHIM_C_FLAGS})
 
-add_library(anland_wl_compat SHARED
-    native/shims/anland_wl_compat.c
+add_library(wayshim_wl_compat SHARED
+    native/shims/wayshim_wl_compat.c
 )
-set_target_properties(anland_wl_compat PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-target_link_libraries(anland_wl_compat PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
-target_compile_options(anland_wl_compat PRIVATE ${ANLAND_C_FLAGS})
+set_target_properties(wayshim_wl_compat PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_link_libraries(wayshim_wl_compat PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
+target_compile_options(wayshim_wl_compat PRIVATE ${WAYSHIM_C_FLAGS})
 
 # --- 6. ntsync_check ---
-add_executable(anland-ntsync-check
-    native/ntsync_check/anland-ntsync-check.c
+add_executable(wayshim-ntsync-check
+    native/ntsync_check/wayshim-ntsync-check.c
 )
-set_target_properties(anland-ntsync-check PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-target_compile_options(anland-ntsync-check PRIVATE ${ANLAND_C_FLAGS})
+set_target_properties(wayshim-ntsync-check PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_compile_options(wayshim-ntsync-check PRIVATE ${WAYSHIM_C_FLAGS})
 
 # --- 7. sock_watch (zero-polling inotify + pidfd watcher) ---
-add_executable(anland-sock-watch
-    native/sock_watch/anland-sock-watch.c
+add_executable(wayshim-sock-watch
+    native/sock_watch/wayshim-sock-watch.c
 )
-set_target_properties(anland-sock-watch PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-target_compile_options(anland-sock-watch PRIVATE ${ANLAND_C_FLAGS})
+set_target_properties(wayshim-sock-watch PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_compile_options(wayshim-sock-watch PRIVATE ${WAYSHIM_C_FLAGS})
 
 # --- Install targets ---
 install(TARGETS
-    anland-wayland-bridge
-    anland-wayland-proxy
-    anland-clipboard-bridge
-    anland-input-udev-sync
-    anland-ntsync-check
-    anland-sock-watch
+    wayshim-wayland-bridge
+    wayshim-wayland-proxy
+    wayshim-clipboard-bridge
+    wayshim-input-udev-sync
+    wayshim-ntsync-check
+    wayshim-sock-watch
     RUNTIME DESTINATION usr/local/bin
 )
 
 install(TARGETS
-    anland_dmabuf_preload
-    anland_niri_env_isolate
-    anland_steam_env
-    anland_xwayland_dmabuf
-    anland_mdk_touch
-    anland_wl_compat
+    wayshim_dmabuf_preload
+    wayshim_niri_env_isolate
+    wayshim_steam_env
+    wayshim_xwayland_dmabuf
+    wayshim_mdk_touch
+    wayshim_wl_compat
     LIBRARY DESTINATION usr/local/lib
 )
 
 # --- Install overlay ---
 install(PROGRAMS
-    overlay/usr/local/bin/anland-bgmgr
-    overlay/usr/local/bin/anland-launcher
-    overlay/usr/local/bin/anland-niri-start.sh
-    overlay/usr/local/bin/anland-session-start.sh
-    overlay/usr/local/bin/anland-run
+    overlay/usr/local/bin/wayshim-bgmgr
+    overlay/usr/local/bin/wayshim-launcher
+    overlay/usr/local/bin/wayshim-niri-start.sh
+    overlay/usr/local/bin/wayshim-session-start.sh
+    overlay/usr/local/bin/wayshim-run
     overlay/usr/local/bin/Xwayland
     overlay/usr/local/bin/steam
     DESTINATION usr/local/bin
 )
 
 install(FILES
-    overlay/etc/anland/compositor.conf
-    DESTINATION etc/anland
+    overlay/etc/wayshim/compositor.conf
+    DESTINATION etc/wayshim
 )
 
-install(DIRECTORY overlay/etc/anland/profiles/
-    DESTINATION etc/anland/profiles
+install(DIRECTORY overlay/etc/wayshim/profiles/
+    DESTINATION etc/wayshim/profiles
 )
 
 install(FILES
-    overlay/etc/profile.d/anland-env.sh
+    overlay/etc/profile.d/wayshim-env.sh
     DESTINATION etc/profile.d
 )
 
@@ -208,7 +208,7 @@ install(FILES
 )
 
 install(FILES
-    overlay/etc/systemd/system/anland-niri.service
+    overlay/etc/systemd/system/wayshim-niri.service
     DESTINATION etc/systemd/system
 )
 
@@ -228,8 +228,8 @@ install(PROGRAMS
 )
 
 install(PROGRAMS
-    scripts/anland-runtime-setup.sh
+    scripts/wayshim-runtime-setup.sh
     scripts/setup-container-ntsync.sh
     scripts/setup-container-udev-mask.sh
-    DESTINATION usr/local/share/anland/scripts
+    DESTINATION usr/local/share/wayshim/scripts
 )

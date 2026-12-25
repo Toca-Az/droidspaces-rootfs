@@ -3,7 +3,7 @@ set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # Setup NTSYNC UAPI header, udev rules, environment variables, and verification tool
-# inside the Anland Linux container (e.g., Debian13Base).
+# inside the Wayshim Linux container (e.g., Debian13Base).
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "Error: must be run as root inside container" >&2
@@ -88,11 +88,11 @@ fi
 
 echo "[3/5] Configuring WINE_NTSYNC=1 and PROTON_USE_NTSYNC=1 ..."
 mkdir -p /etc/profile.d /etc/environment.d
-cat > /etc/profile.d/anland-ntsync.sh << 'EOF'
+cat > /etc/profile.d/wayshim-ntsync.sh << 'EOF'
 export WINE_NTSYNC=1
 export PROTON_USE_NTSYNC=1
 EOF
-chmod 0644 /etc/profile.d/anland-ntsync.sh
+chmod 0644 /etc/profile.d/wayshim-ntsync.sh
 
 cat > /etc/environment.d/90-ntsync.conf << 'EOF'
 WINE_NTSYNC=1
@@ -110,7 +110,7 @@ for kv in "WINE_NTSYNC=1" "PROTON_USE_NTSYNC=1"; do
     fi
 done
 
-echo "[4/5] Building /usr/local/bin/anland-ntsync-check ..."
+echo "[4/5] Building /usr/local/bin/wayshim-ntsync-check ..."
 TMP_SRC=$(mktemp /tmp/ntsync_check.XXXXXX.c)
 trap 'rm -f "$TMP_SRC"' EXIT
 cat > "$TMP_SRC" << 'EOF'
@@ -305,8 +305,8 @@ int main(void) {
     return 0;
 }
 EOF
-gcc -std=c11 -O2 -Wall -Wextra -Werror "$TMP_SRC" -o /usr/local/bin/anland-ntsync-check
-chmod 0755 /usr/local/bin/anland-ntsync-check
+gcc -std=c11 -O2 -Wall -Wextra -Werror "$TMP_SRC" -o /usr/local/bin/wayshim-ntsync-check
+chmod 0755 /usr/local/bin/wayshim-ntsync-check
 
-echo "[5/5] Running anland-ntsync-check ..."
-/usr/local/bin/anland-ntsync-check
+echo "[5/5] Running wayshim-ntsync-check ..."
+/usr/local/bin/wayshim-ntsync-check

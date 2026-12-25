@@ -1,4 +1,4 @@
 #!/bin/sh
 export MESA_LOADER_DRIVER_OVERRIDE=kgsl
-export LD_PRELOAD="/usr/local/lib/libanland_xwayland_dmabuf.so${LD_PRELOAD:+:$LD_PRELOAD}"
+export LD_PRELOAD="/usr/local/lib/libwayshim_xwayland_dmabuf.so${LD_PRELOAD:+:$LD_PRELOAD}"
 exec /usr/bin/Xwayland "$@"

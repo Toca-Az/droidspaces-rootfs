@@ -16,13 +16,13 @@ IGNORE_COMMS = {
     "steamwebhelper", "steam-launch-wr", "reaper", "pw-audio-namesp",
     "wineserver", "winedevice.exe", "services.exe", "plugplay.exe",
     "svchost.exe", "rpcss.exe", "explorer.exe", "conhost.exe",
-    "tabtip.exe", "steam.exe", "crashhandler", "anland-bgmgr", "anland-launcher",
-    "wofi", "anland-niri-sta", "anland-session-", "niri", "Hyprland", "sway",
+    "tabtip.exe", "steam.exe", "crashhandler", "wayshim-bgmgr", "wayshim-launcher",
+    "wofi", "wayshim-niri-sta", "wayshim-session-", "niri", "Hyprland", "sway",
     "labwc", "waybar", "xwayland-satell", "Xwayland", "dunst", "swaybg",
     "swaylock", "pipewire", "wireplumber", "pipewire-pulse", "xdg-desktop-por",
     "xdg-permission-", "xdg-document-po", "fusermount3", "at-spi-bus-laun",
     "at-spi2-registr", "gvfsd", "kactivitymanage", "kded6", "kioworker",
-    "anland-wayland-", "anland-input-ud", "cliphist", "wl-paste",
+    "wayshim-wayland-", "wayshim-input-ud", "cliphist", "wl-paste",
 }
 
 ICON_MAP = {
@@ -37,7 +37,7 @@ ICON_MAP = {
 }
 
 
-HOST_RUNTIME_DIR = os.environ.get("ANLAND_HOST_RUNTIME_DIR", "/run/user/1000")
+HOST_RUNTIME_DIR = os.environ.get("WAYSHIM_HOST_RUNTIME_DIR", "/run/user/1000")
 
 
 def detect_compositor_backend():
@@ -328,7 +328,7 @@ def collect_apps():
         wpid = w.get("pid")
         comm = proc_table[wpid][1] if (wpid and wpid in proc_table) else ""
 
-        if app_id.lower() in ("xwayland-satellite", "anland-bgmgr", "anland-launcher"):
+        if app_id.lower() in ("xwayland-satellite", "wayshim-bgmgr", "wayshim-launcher"):
             continue
         if app_id:
             group_key = f"aid:{app_id.lower()}"
@@ -551,7 +551,7 @@ def focus_app(app):
             return
     if app["comm"].lower() == "steam":
         subprocess.Popen(
-            ["/usr/local/bin/anland-run", "/usr/local/bin/steam", "steam://open/main"],
+            ["/usr/local/bin/wayshim-run", "/usr/local/bin/steam", "steam://open/main"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
@@ -575,7 +575,7 @@ def kill_app(app, force=False):
     if app["comm"].lower() == "steam":
         if not force:
             subprocess.Popen(
-                ["/usr/local/bin/anland-run", "/usr/local/bin/steam", "-shutdown"],
+                ["/usr/local/bin/wayshim-run", "/usr/local/bin/steam", "-shutdown"],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
@@ -625,7 +625,7 @@ def kill_app(app, force=False):
 
 
 def _try_toggle_existing_gtk():
-    pid_file = "/tmp/anland-bgmgr-ui.pid"
+    pid_file = "/tmp/wayshim-bgmgr-ui.pid"
     if os.path.exists(pid_file):
         try:
             old_pid = int(open(pid_file).read().strip())
@@ -648,7 +648,7 @@ def cmd_menu_gtk():
     if _try_toggle_existing_gtk():
         return True
 
-    pid_file = "/tmp/anland-bgmgr-ui.pid"
+    pid_file = "/tmp/wayshim-bgmgr-ui.pid"
     try:
         with open(pid_file, "w") as f:
             f.write(str(os.getpid()))
@@ -748,8 +748,8 @@ def cmd_menu_gtk():
         Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
     )
 
-    win = Gtk.Window(title="Anland GUI Manager")
-    win.set_wmclass("anland-bgmgr", "anland-bgmgr")
+    win = Gtk.Window(title="Wayshim GUI Manager")
+    win.set_wmclass("wayshim-bgmgr", "wayshim-bgmgr")
     win.set_default_size(640, 460)
     win.set_size_request(560, 280)
     win.set_decorated(False)
@@ -766,7 +766,7 @@ def cmd_menu_gtk():
             GtkLayerShell.set_margin(win, GtkLayerShell.Edge.TOP, 48)
             GtkLayerShell.set_margin(win, GtkLayerShell.Edge.RIGHT, 12)
             GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.ON_DEMAND)
-            GtkLayerShell.set_namespace(win, "anland-bgmgr")
+            GtkLayerShell.set_namespace(win, "wayshim-bgmgr")
             use_layer_shell = True
     except Exception:
         pass

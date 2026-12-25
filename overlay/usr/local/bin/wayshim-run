@@ -4,8 +4,8 @@ set -euo pipefail
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
 
 resolve_target_user() {
-    if [ -n "${ANLAND_USER:-}" ] && id "$ANLAND_USER" >/dev/null 2>&1; then
-        printf '%s\n' "$ANLAND_USER"
+    if [ -n "${WAYSHIM_USER:-}" ] && id "$WAYSHIM_USER" >/dev/null 2>&1; then
+        printf '%s\n' "$WAYSHIM_USER"
         return 0
     fi
     if [ "$(id -u)" -ne 0 ]; then
@@ -41,7 +41,7 @@ if [ "$(id -u)" -eq 0 ]; then
     chown "${TARGET_UID}:${TARGET_GID}" "$TARGET_RUNTIME" 2>/dev/null || true
 fi
 
-HOST_RUNTIME="${ANLAND_HOST_RUNTIME_DIR:-/run/user/1000}"
+HOST_RUNTIME="${WAYSHIM_HOST_RUNTIME_DIR:-/run/user/1000}"
 PULSE_SOCK="${TARGET_RUNTIME}/pulse/native"
 if [ ! -S "$PULSE_SOCK" ] && [ -S "${HOST_RUNTIME}/pulse/native" ]; then
     PULSE_SOCK="${HOST_RUNTIME}/pulse/native"
@@ -59,7 +59,7 @@ if [ "$(id -un)" = "$TARGET_USER" ]; then
         ${DISPLAY:+DISPLAY="$DISPLAY"} \
         PULSE_SERVER="unix:${PULSE_SOCK}" \
         PIPEWIRE_RUNTIME_DIR=/tmp/pw-runtime \
-        DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-anland \
+        DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-wayshim \
         MOZ_ENABLE_WAYLAND=1 \
         "$@"
 fi
@@ -78,6 +78,6 @@ exec "$RUNUSER_BIN" -u "$TARGET_USER" -- env \
     ${DISPLAY:+DISPLAY="$DISPLAY"} \
     PULSE_SERVER="unix:${PULSE_SOCK}" \
     PIPEWIRE_RUNTIME_DIR=/tmp/pw-runtime \
-    DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-anland \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-wayshim \
     MOZ_ENABLE_WAYLAND=1 \
     "$@"

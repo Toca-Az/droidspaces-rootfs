@@ -1,4 +1,4 @@
 #!/bin/bash
 set -euo pipefail
 
-exec /usr/local/share/anland/scripts/anland-runtime-setup.sh
+exec /usr/local/share/wayshim/scripts/wayshim-runtime-setup.sh

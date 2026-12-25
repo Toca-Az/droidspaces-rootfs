@@ -4,7 +4,7 @@ set -euo pipefail
 export PATH="/usr/local/bin:/usr/bin:/bin${PATH:+:$PATH}"
 
 if [ "$(id -u)" -eq 0 ]; then
-    exec /usr/local/bin/anland-run /usr/local/bin/steam "$@"
+    exec /usr/local/bin/wayshim-run /usr/local/bin/steam "$@"
 fi
 
 CURRENT_USER=$(id -un)
@@ -18,21 +18,21 @@ export XDG_RUNTIME_DIR="/tmp/runtime-${CURRENT_USER}"
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
 export DISPLAY="${DISPLAY:-:0}"
 
-HOST_RUNTIME="${ANLAND_HOST_RUNTIME_DIR:-/run/user/1000}"
+HOST_RUNTIME="${WAYSHIM_HOST_RUNTIME_DIR:-/run/user/1000}"
 if [ -S "${XDG_RUNTIME_DIR}/pulse/native" ]; then
     export PULSE_SERVER="unix:${XDG_RUNTIME_DIR}/pulse/native"
 else
     export PULSE_SERVER="unix:${HOST_RUNTIME}/pulse/native"
 fi
 export PIPEWIRE_RUNTIME_DIR=/tmp/pw-runtime
-export DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-anland
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-wayshim
 export STEAM_FORCE_DESKTOPUI=1
 unset LIBGL_ALWAYS_SOFTWARE
 export MESA_LOADER_DRIVER_OVERRIDE=zink
 export FD_KGSL_ENABLE_DMABUF=1
 export WINE_NTSYNC=1
 export PROTON_USE_NTSYNC=1
-export LD_PRELOAD="/usr/local/lib/libanland_steam_env.so${LD_PRELOAD:+:$LD_PRELOAD}"
+export LD_PRELOAD="/usr/local/lib/libwayshim_steam_env.so${LD_PRELOAD:+:$LD_PRELOAD}"
 
 cd "$HOME/.local/share/Steam"
 exec "$HOME/.local/share/Steam/steamrtarm64/steam" "$@"

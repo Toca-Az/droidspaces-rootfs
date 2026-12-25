@@ -1,11 +1,11 @@
 #define LOG_CAM(...) do { \
-    FILE *_f = fopen("/tmp/anland_camera.log", "a"); \
+    FILE *_f = fopen("/tmp/wayshim_camera.log", "a"); \
     if (_f) { fprintf(_f, __VA_ARGS__); fclose(_f); } \
     fprintf(stderr, __VA_ARGS__); \
 } while (0)
 
 #define _GNU_SOURCE
-#include "anland_camera.h"
+#include "wayshim_camera.h"
 #include "protocol.h"
 
 #include <errno.h>
@@ -88,7 +88,7 @@ static bool valid_frame_size(uint32_t w, uint32_t h)
 }
 
 struct cam {
-    struct anland_camera *owner;
+    struct wayshim_camera *owner;
     int                   index;        /* camera id, for ctrl messages */
 
     /* Persistent virtual webcam node -- created when a camera first appears, kept
@@ -130,7 +130,7 @@ struct cam {
     struct spa_source    *frame_timer;
 };
 
-struct anland_camera {
+struct wayshim_camera {
     struct pw_thread_loop *loop;
     struct pw_context     *context;
     struct pw_core        *core;
@@ -143,16 +143,16 @@ struct anland_camera {
     struct cam             cams[MAX_CAMERAS];
 };
 
-static struct anland_camera *g_cam = NULL;
+static struct wayshim_camera *g_cam = NULL;
 
-static int  build_pw(struct anland_camera *c);
-static void teardown_pw(struct anland_camera *c);
-static void create_nodes(struct anland_camera *c);
-static void destroy_nodes(struct anland_camera *c);
+static int  build_pw(struct wayshim_camera *c);
+static void teardown_pw(struct wayshim_camera *c);
+static void create_nodes(struct wayshim_camera *c);
+static void destroy_nodes(struct wayshim_camera *c);
 static void attach_fd(struct cam *cam, int fd);
 static void detach_fd(struct cam *cam);
 
-static void send_ctrl(struct anland_camera *c, uint8_t type, const uint8_t *payload, uint16_t len);
+static void send_ctrl(struct wayshim_camera *c, uint8_t type, const uint8_t *payload, uint16_t len);
 
 static void on_stop_timer(void *data, uint64_t expirations)
 {
@@ -161,7 +161,7 @@ static void on_stop_timer(void *data, uint64_t expirations)
     if (!cam->streaming && cam->recording && cam->owner && cam->owner->ctrl_fd >= 0) {
         uint8_t id = (uint8_t)cam->index;
         send_ctrl(cam->owner, CAMERA_CTRL_STOP_RECORD, &id, 1);
-        LOG_CAM("anland-camera: STOP_RECORD cam=%d (auto-sleep after 100ms inactivity)\n", cam->index);
+        LOG_CAM("wayshim-camera: STOP_RECORD cam=%d (auto-sleep after 100ms inactivity)\n", cam->index);
         cam->recording = false;
         cam->have_frame = false;
     }
@@ -209,7 +209,7 @@ static const struct spa_pod *build_video_format(struct spa_pod_builder *b,
 
 /* ---- control channel ---- */
 
-static void send_ctrl(struct anland_camera *c, uint8_t type,
+static void send_ctrl(struct wayshim_camera *c, uint8_t type,
                       const uint8_t *payload, uint16_t len)
 {
     if (c->ctrl_fd < 0)
@@ -251,7 +251,7 @@ static void update_recording(struct cam *cam)
 {
     struct pw_loop *loop = cam->owner && cam->owner->loop ? pw_thread_loop_get_loop(cam->owner->loop) : NULL;
     const bool want = cam->streaming && cam->stream_fd >= 0 && cam->owner && cam->owner->ctrl_fd >= 0;
-    LOG_CAM("anland-camera: update_recording cam=%d want=%d (streaming=%d sfd=%d cfd=%d rec=%d)\n",
+    LOG_CAM("wayshim-camera: update_recording cam=%d want=%d (streaming=%d sfd=%d cfd=%d rec=%d)\n",
             cam->index, want, cam->streaming, cam->stream_fd,
             (cam->owner ? cam->owner->ctrl_fd : -1), cam->recording);
     if (want) {
@@ -266,7 +266,7 @@ static void update_recording(struct cam *cam)
             memcpy(p + 1, &w, sizeof(w));
             memcpy(p + 3, &h, sizeof(h));
             send_ctrl(cam->owner, CAMERA_CTRL_START_RECORD, p, sizeof(p));
-            LOG_CAM("anland-camera: START_RECORD cam=%d %ux%u (wake up)\n",
+            LOG_CAM("wayshim-camera: START_RECORD cam=%d %ux%u (wake up)\n",
                     cam->index, cam->fmt_w, cam->fmt_h);
             /* Reset slots on wake up so consumer reader thread is never blocked */
             send_stream(cam, CAM_STREAM_DONE, 0);
@@ -281,7 +281,7 @@ static void update_recording(struct cam *cam)
         if (cam->stop_timer && loop) {
             struct timespec value = { 0, 100000000 }; // 100ms (0.25s) debounce for instant close
             pw_loop_update_timer(loop, cam->stop_timer, &value, NULL, false);
-            LOG_CAM("anland-camera: arming 100ms auto-sleep timer for cam=%d\n", cam->index);
+            LOG_CAM("wayshim-camera: arming 100ms auto-sleep timer for cam=%d\n", cam->index);
         }
     }
 }
@@ -323,7 +323,7 @@ static void on_process(void *data)
 
     struct pw_buffer *pwb = pw_stream_dequeue_buffer(cam->node);
     if (!cam->process_seen) {
-        LOG_CAM("anland-camera: cam=%d on_process called, buffer=%s, fmt=%u\n",
+        LOG_CAM("wayshim-camera: cam=%d on_process called, buffer=%s, fmt=%u\n",
                 cam->index, pwb ? "ok" : "NULL(out of buffers)", cam->negotiated_fmt);
         cam->process_seen = true;
     }
@@ -425,7 +425,7 @@ static void __attribute__((unused)) renegotiate_format(struct cam *cam, uint32_t
 {
     if (!cam->node || !valid_frame_size(w, h))
         return;
-    LOG_CAM("anland-camera: cam=%d renegotiate %ux%u/fmt%d -> %ux%u/fmt%d\n",
+    LOG_CAM("wayshim-camera: cam=%d renegotiate %ux%u/fmt%d -> %ux%u/fmt%d\n",
             cam->index, cam->fmt_w, cam->fmt_h, cam->fmt_code, w, h, fmt_code);
     cam->fmt_w = w;
     cam->fmt_h = h;
@@ -454,7 +454,7 @@ static void unmap_shm(struct cam *cam)
 
 static void handle_stream_msg(struct cam *cam, const struct cam_stream_msg *m, int rfd)
 {
-    LOG_CAM("anland-camera: handle_stream_msg cam=%d type=%u slot=%u a=%u b=%u fmt=%d rfd=%d\n",
+    LOG_CAM("wayshim-camera: handle_stream_msg cam=%d type=%u slot=%u a=%u b=%u fmt=%d rfd=%d\n",
             cam->index, m->type, m->slot, m->a, m->b, m->fmt, rfd);
     switch (m->type) {
     case CAM_STREAM_SHM_OFFER: {
@@ -490,7 +490,7 @@ static void handle_stream_msg(struct cam *cam, const struct cam_stream_msg *m, i
             cam->shm_bytes = cam->slot_bytes = 0;
             return;
         }
-        LOG_CAM("anland-camera: cam=%d shm mapped %zu B/slot\n",
+        LOG_CAM("wayshim-camera: cam=%d shm mapped %zu B/slot\n",
                 cam->index, slot_bytes);
         break;
     }
@@ -524,7 +524,7 @@ static void handle_stream_msg(struct cam *cam, const struct cam_stream_msg *m, i
                 cam->frame_w = w;
                 cam->frame_h = h;
                 if (!cam->have_frame) {
-                    LOG_CAM("anland-camera: cam=%d first frame %ux%u (%zu bytes, slot=%u)\n",
+                    LOG_CAM("wayshim-camera: cam=%d first frame %ux%u (%zu bytes, slot=%u)\n",
                             cam->index, w, h, bytes, slot);
                     if (cam->frame_timer && cam->owner && cam->owner->loop) {
                         struct pw_loop *loop = pw_thread_loop_get_loop(cam->owner->loop);
@@ -667,7 +667,7 @@ static void on_stream_state_changed(void *data, enum pw_stream_state old,
 {
     struct cam *cam = data;
     (void)error;
-    LOG_CAM("anland-camera: cam=%d state %s -> %s\n", cam->index,
+    LOG_CAM("wayshim-camera: cam=%d state %s -> %s\n", cam->index,
             pw_stream_state_as_string(old), pw_stream_state_as_string(state));
     const bool streaming = (state == PW_STREAM_STATE_STREAMING);
     if (streaming == cam->streaming)
@@ -725,7 +725,7 @@ static void on_param_changed(void *data, uint32_t id, const struct spa_pod *para
         frame_bytes = cam->fmt_w * cam->fmt_h * 2;
         stride = cam->fmt_w * 2;
     }
-    LOG_CAM("anland-camera: cam=%d format negotiated fmt=%u %ux%u (%ub), declaring buffers\n",
+    LOG_CAM("wayshim-camera: cam=%d format negotiated fmt=%u %ux%u (%ub), declaring buffers\n",
             cam->index, raw.format, cam->fmt_w, cam->fmt_h, frame_bytes);
 
     uint8_t buffer[1024];
@@ -756,8 +756,8 @@ static const struct pw_stream_events stream_events = {
 static int connect_node(struct cam *cam)
 {
     char name[32], desc[48];
-    snprintf(name, sizeof(name), "anland-camera-%d", cam->index);
-    snprintf(desc, sizeof(desc), "Anland remote camera %d", cam->index);
+    snprintf(name, sizeof(name), "wayshim-camera-%d", cam->index);
+    snprintf(desc, sizeof(desc), "Wayshim remote camera %d", cam->index);
 
     cam->node = pw_stream_new(cam->owner->core, name,
         pw_properties_new(
@@ -817,7 +817,7 @@ static int create_node(struct cam *cam)
 
 /* (Re)create nodes for the current camera count, e.g. after a PipeWire reconnect.
  * The stream fds in cam->stream_fd are preserved, so readers are re-armed. */
-static void create_nodes(struct anland_camera *c)
+static void create_nodes(struct wayshim_camera *c)
 {
     if (!c->pw_connected || !c->core)
         return;
@@ -858,13 +858,13 @@ static void destroy_node(struct cam *cam)
     if (cam->recording && cam->owner && cam->owner->ctrl_fd >= 0) {
         uint8_t id = (uint8_t)cam->index;
         send_ctrl(cam->owner, CAMERA_CTRL_STOP_RECORD, &id, 1);
-        LOG_CAM("anland-camera: destroy_node STOP_RECORD cam=%d\n", cam->index);
+        LOG_CAM("wayshim-camera: destroy_node STOP_RECORD cam=%d\n", cam->index);
     }
     cam->streaming = false;
     cam->recording = false;
 }
 
-static void destroy_nodes(struct anland_camera *c)
+static void destroy_nodes(struct wayshim_camera *c)
 {
     for (int i = 0; i < MAX_CAMERAS; i++)
         destroy_node(&c->cams[i]);
@@ -872,7 +872,7 @@ static void destroy_nodes(struct anland_camera *c)
 
 /* ---- PipeWire connection lifecycle (mirrors the audio engine) ---- */
 
-static void arm_reconnect(struct anland_camera *c)
+static void arm_reconnect(struct wayshim_camera *c)
 {
     struct timespec val = { .tv_sec = RECONNECT_SECS, .tv_nsec = 0 };
     pw_loop_update_timer(pw_thread_loop_get_loop(c->loop), c->reconnect_timer,
@@ -881,7 +881,7 @@ static void arm_reconnect(struct anland_camera *c)
 
 static void on_core_error(void *data, uint32_t id, int seq, int res, const char *message)
 {
-    struct anland_camera *c = data;
+    struct wayshim_camera *c = data;
     (void)seq;
     (void)message;
     if (id == PW_ID_CORE && res == -EPIPE) {
@@ -895,7 +895,7 @@ static const struct pw_core_events core_events = {
     .error = on_core_error,
 };
 
-static int build_pw(struct anland_camera *c)
+static int build_pw(struct wayshim_camera *c)
 {
     c->core = pw_context_connect(c->context, NULL, 0);
     if (!c->core)
@@ -904,7 +904,7 @@ static int build_pw(struct anland_camera *c)
     return 0;
 }
 
-static void teardown_pw(struct anland_camera *c)
+static void teardown_pw(struct wayshim_camera *c)
 {
     destroy_nodes(c);
     if (c->core) {
@@ -916,7 +916,7 @@ static void teardown_pw(struct anland_camera *c)
 
 static void on_reconnect_timer(void *data, uint64_t expirations)
 {
-    struct anland_camera *c = data;
+    struct wayshim_camera *c = data;
     (void)expirations;
     if (c->pw_connected)
         return;
@@ -980,16 +980,16 @@ static int limit_camera_resources(const int *stream_fds, int num_cameras)
     return num_cameras > MAX_CAMERAS ? MAX_CAMERAS : num_cameras;
 }
 
-void anland_camera_set_resources(int ctrl_fd, const int *stream_fds, int num_cameras)
+void wayshim_camera_set_resources(int ctrl_fd, const int *stream_fds, int num_cameras)
 {
-    LOG_CAM("anland-camera: set_resources ctrl_fd=%d num_cameras=%d stream_fds=[%d, %d]\n",
+    LOG_CAM("wayshim-camera: set_resources ctrl_fd=%d num_cameras=%d stream_fds=[%d, %d]\n",
             ctrl_fd, num_cameras,
             (num_cameras > 0 ? stream_fds[0] : -1),
             (num_cameras > 1 ? stream_fds[1] : -1));
     /* Lazily bring the engine up on the first resource delivery: the PipeWire
      * thread-loop is only started once a consumer actually hands over a camera,
      * never just because the backend is running. */
-    if (!g_cam && anland_camera_start() < 0) {
+    if (!g_cam && wayshim_camera_start() < 0) {
         if (ctrl_fd >= 0)
             close(ctrl_fd);
         for (int i = 0; i < num_cameras; i++)
@@ -997,7 +997,7 @@ void anland_camera_set_resources(int ctrl_fd, const int *stream_fds, int num_cam
                 close(stream_fds[i]);
         return;
     }
-    struct anland_camera *c = g_cam;
+    struct wayshim_camera *c = g_cam;
     // Ownership covers ALL descriptors, including unsupported cameras.
     num_cameras = limit_camera_resources(stream_fds, num_cameras);
 
@@ -1058,9 +1058,9 @@ void anland_camera_set_resources(int ctrl_fd, const int *stream_fds, int num_cam
     pw_thread_loop_unlock(c->loop);
 }
 
-void anland_camera_clear(void)
+void wayshim_camera_clear(void)
 {
-    struct anland_camera *c = g_cam;
+    struct wayshim_camera *c = g_cam;
     if (!c)
         return;
 
@@ -1080,14 +1080,14 @@ void anland_camera_clear(void)
     pw_thread_loop_unlock(c->loop);
 }
 
-int anland_camera_start(void)
+int wayshim_camera_start(void)
 {
     if (g_cam)
         return 0;
 
     pw_init(NULL, NULL);
 
-    struct anland_camera *c = calloc(1, sizeof(*c));
+    struct wayshim_camera *c = calloc(1, sizeof(*c));
     if (!c)
         return -1;
     c->ctrl_fd = -1;
@@ -1096,7 +1096,7 @@ int anland_camera_start(void)
         c->cams[i].shm_fd = -1;
     }
 
-    c->loop = pw_thread_loop_new("anland-camera", NULL);
+    c->loop = pw_thread_loop_new("wayshim-camera", NULL);
     if (!c->loop)
         goto fail;
 
@@ -1136,9 +1136,9 @@ fail:
     return -1;
 }
 
-void anland_camera_stop(void)
+void wayshim_camera_stop(void)
 {
-    struct anland_camera *c = g_cam;
+    struct wayshim_camera *c = g_cam;
     if (!c)
         return;
     g_cam = NULL;

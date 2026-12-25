@@ -178,7 +178,7 @@ static void send_synthetic_feedback(int client_fd, uint32_t fb_id) {
         { DRM_FORMAT_XRGB8888, 0, DRM_FORMAT_MOD_INVALID },
     };
 
-    int mfd = memfd_create("anland-dmabuf-fmt", MFD_CLOEXEC);
+    int mfd = memfd_create("wayshim-dmabuf-fmt", MFD_CLOEXEC);
     if (mfd >= 0) {
         if (write(mfd, entries, sizeof(entries)) == (ssize_t)sizeof(entries)) {
             lseek(mfd, 0, SEEK_SET);

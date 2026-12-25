@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${ANLAND_VERSION:-$(git -C "$ROOT_DIR" describe --tags --always --dirty 2>/dev/null || echo "0.1.0")}"
+VERSION="${WAYSHIM_VERSION:-$(git -C "$ROOT_DIR" describe --tags --always --dirty 2>/dev/null || echo "0.1.0")}"
 # Sanitize version for dpkg (must start with digit, only [A-Za-z0-9.+~-])
 VERSION="${VERSION#v}"
 if [[ ! "$VERSION" =~ ^[0-9] ]]; then
@@ -25,16 +25,16 @@ ctest --test-dir "$BUILD_DIR" --output-on-failure
 DESTDIR="$STAGE_DIR" cmake --install "$BUILD_DIR" --prefix /
 
 # Ensure scripts and binaries have expected permissions and LF line endings
-chmod 0755 "$STAGE_DIR"/usr/local/bin/* "$STAGE_DIR"/root/.local/bin/* "$STAGE_DIR"/usr/local/share/anland/scripts/*
-for f in "$STAGE_DIR"/usr/local/bin/* "$STAGE_DIR"/root/.local/bin/* "$STAGE_DIR"/etc/profile.d/* "$STAGE_DIR"/etc/systemd/system/* "$STAGE_DIR"/etc/anland/* "$STAGE_DIR"/usr/local/share/anland/scripts/*; do
+chmod 0755 "$STAGE_DIR"/usr/local/bin/* "$STAGE_DIR"/root/.local/bin/* "$STAGE_DIR"/usr/local/share/wayshim/scripts/*
+for f in "$STAGE_DIR"/usr/local/bin/* "$STAGE_DIR"/root/.local/bin/* "$STAGE_DIR"/etc/profile.d/* "$STAGE_DIR"/etc/systemd/system/* "$STAGE_DIR"/etc/wayshim/* "$STAGE_DIR"/usr/local/share/wayshim/scripts/*; do
     if [ -f "$f" ] && head -c 2 "$f" | grep -q '^#!'; then
         sed -i 's/\r$//' "$f"
     fi
 done
-sed -i 's/\r$//' "$STAGE_DIR"/etc/profile.d/* "$STAGE_DIR"/etc/systemd/system/* "$STAGE_DIR"/etc/anland/*.conf "$STAGE_DIR"/etc/anland/profiles/* 2>/dev/null || true
+sed -i 's/\r$//' "$STAGE_DIR"/etc/profile.d/* "$STAGE_DIR"/etc/systemd/system/* "$STAGE_DIR"/etc/wayshim/*.conf "$STAGE_DIR"/etc/wayshim/profiles/* 2>/dev/null || true
 
 # Verify shell/python syntax and minimal-PATH assumptions before packaging
-for f in "$STAGE_DIR"/usr/local/bin/* "$STAGE_DIR"/root/.local/bin/* "$STAGE_DIR"/usr/local/share/anland/scripts/*; do
+for f in "$STAGE_DIR"/usr/local/bin/* "$STAGE_DIR"/root/.local/bin/* "$STAGE_DIR"/usr/local/share/wayshim/scripts/*; do
     [ -f "$f" ] || continue
     shebang="$(head -n 1 "$f")"
     case "$shebang" in
@@ -51,7 +51,7 @@ env -i PATH=/usr/bin:/bin bash -c '
 '
 
 # Build rootfs overlay tarball
-TAR_PATH="${OUT_DIR}/anland-niri-runtime_${VERSION}_arm64.tar.gz"
+TAR_PATH="${OUT_DIR}/wayshim-niri-runtime_${VERSION}_arm64.tar.gz"
 tar -C "$STAGE_DIR" -czf "$TAR_PATH" .
 
 # Build .deb package
@@ -61,7 +61,7 @@ sed "s|@VERSION@|${VERSION}|g" "${ROOT_DIR}/packaging/debian/control.in" > "${DE
 install -m 0755 "${ROOT_DIR}/packaging/debian/postinst" "${DEB_DIR}/DEBIAN/postinst"
 install -m 0644 "${ROOT_DIR}/packaging/debian/conffiles" "${DEB_DIR}/DEBIAN/conffiles"
 
-DEB_PATH="${OUT_DIR}/anland-niri-runtime_${VERSION}_arm64.deb"
+DEB_PATH="${OUT_DIR}/wayshim-niri-runtime_${VERSION}_arm64.deb"
 dpkg-deb --build --root-owner-group "$DEB_DIR" "$DEB_PATH"
 
 echo "Built:"

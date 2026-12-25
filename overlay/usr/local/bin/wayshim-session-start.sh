@@ -1,7 +1,7 @@
 #!/bin/bash
 set -u
 
-exec 9>/tmp/anland-session-supervisor.lock
+exec 9>/tmp/wayshim-session-supervisor.lock
 if ! flock -n 9; then
     exit 0
 fi
@@ -17,60 +17,60 @@ export MESA_LOADER_DRIVER_OVERRIDE=kgsl
 export FD_KGSL_ENABLE_DMABUF=1
 export WINE_NTSYNC=1
 export PROTON_USE_NTSYNC=1
-export DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-anland
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-wayshim
 
-if [ -f /etc/anland/compositor.conf ]; then
+if [ -f /etc/wayshim/compositor.conf ]; then
     # shellcheck source=/dev/null
-    . /etc/anland/compositor.conf
+    . /etc/wayshim/compositor.conf
 fi
 
-if [ -z "${ANLAND_CONTAINER_ID:-}" ]; then
+if [ -z "${WAYSHIM_CONTAINER_ID:-}" ]; then
     _raw_host=$(cat /proc/sys/kernel/hostname 2>/dev/null || uname -n 2>/dev/null || echo "")
-    ANLAND_CONTAINER_ID=$(printf '%s' "$_raw_host" | tr -cd 'A-Za-z0-9._-' | cut -c1-32)
+    WAYSHIM_CONTAINER_ID=$(printf '%s' "$_raw_host" | tr -cd 'A-Za-z0-9._-' | cut -c1-32)
     unset _raw_host
 fi
 
-if [ -z "${ANLAND_HOST_RUNTIME_DIR:-}" ]; then
-    if [ "${ANLAND_SOCKET_ISOLATION:-1}" != "0" ] && \
-       [ -n "$ANLAND_CONTAINER_ID" ] && \
-       [ "$ANLAND_CONTAINER_ID" != "localhost" ] && \
-       [ "$ANLAND_CONTAINER_ID" != "default" ]; then
-        ANLAND_HOST_RUNTIME_DIR="/run/user/1000/containers/${ANLAND_CONTAINER_ID}"
+if [ -z "${WAYSHIM_HOST_RUNTIME_DIR:-}" ]; then
+    if [ "${WAYSHIM_SOCKET_ISOLATION:-1}" != "0" ] && \
+       [ -n "$WAYSHIM_CONTAINER_ID" ] && \
+       [ "$WAYSHIM_CONTAINER_ID" != "localhost" ] && \
+       [ "$WAYSHIM_CONTAINER_ID" != "default" ]; then
+        WAYSHIM_HOST_RUNTIME_DIR="/run/user/1000/containers/${WAYSHIM_CONTAINER_ID}"
     else
-        ANLAND_HOST_RUNTIME_DIR="/run/user/1000"
+        WAYSHIM_HOST_RUNTIME_DIR="/run/user/1000"
     fi
 fi
-export ANLAND_CONTAINER_ID
-export ANLAND_HOST_RUNTIME_DIR
-export PULSE_SERVER="unix:${ANLAND_HOST_RUNTIME_DIR}/pulse/native"
+export WAYSHIM_CONTAINER_ID
+export WAYSHIM_HOST_RUNTIME_DIR
+export PULSE_SERVER="unix:${WAYSHIM_HOST_RUNTIME_DIR}/pulse/native"
 
-if [ "${ANLAND_HOST_RUNTIME_DIR}" != "/run/user/1000" ]; then
-    mkdir -p -m 0777 /run/user/1000/containers "${ANLAND_HOST_RUNTIME_DIR}" 2>/dev/null || true
-    chmod 0777 /run/user/1000/containers "${ANLAND_HOST_RUNTIME_DIR}" 2>/dev/null || true
+if [ "${WAYSHIM_HOST_RUNTIME_DIR}" != "/run/user/1000" ]; then
+    mkdir -p -m 0777 /run/user/1000/containers "${WAYSHIM_HOST_RUNTIME_DIR}" 2>/dev/null || true
+    chmod 0777 /run/user/1000/containers "${WAYSHIM_HOST_RUNTIME_DIR}" 2>/dev/null || true
 fi
-printf '%s\n' "${ANLAND_HOST_RUNTIME_DIR}" > /tmp/anland-host-runtime-dir 2>/dev/null || true
+printf '%s\n' "${WAYSHIM_HOST_RUNTIME_DIR}" > /tmp/wayshim-host-runtime-dir 2>/dev/null || true
 
-ANLAND_COMPOSITOR="${ANLAND_COMPOSITOR:-niri}"
+WAYSHIM_COMPOSITOR="${WAYSHIM_COMPOSITOR:-niri}"
 
-if [ -f "/etc/anland/profiles/${ANLAND_COMPOSITOR}.conf" ]; then
+if [ -f "/etc/wayshim/profiles/${WAYSHIM_COMPOSITOR}.conf" ]; then
     # shellcheck source=/dev/null
-    . "/etc/anland/profiles/${ANLAND_COMPOSITOR}.conf"
+    . "/etc/wayshim/profiles/${WAYSHIM_COMPOSITOR}.conf"
 fi
 
 # Re-source compositor.conf so user overrides take precedence over profile defaults.
-if [ -f /etc/anland/compositor.conf ]; then
+if [ -f /etc/wayshim/compositor.conf ]; then
     # shellcheck source=/dev/null
-    . /etc/anland/compositor.conf
+    . /etc/wayshim/compositor.conf
 fi
 
-COMP_BIN="${ANLAND_COMPOSITOR_BIN:-}"
-COMP_ARGS="${ANLAND_COMPOSITOR_ARGS:-}"
-COMP_ENV="${ANLAND_COMPOSITOR_ENV:-}"
-COMP_PRELOAD="${ANLAND_COMPOSITOR_PRELOAD:-/usr/local/lib/libanland_dmabuf_preload.so}"
-COMP_DESKTOP="${ANLAND_XDG_CURRENT_DESKTOP:-wayland}"
-COMP_LOG="${ANLAND_COMPOSITOR_LOG:-/tmp/compositor.log}"
-NEED_XSAT="${ANLAND_NEED_XWAYLAND_SATELLITE:-0}"
-COMP_XAUTH_GLOB="${ANLAND_XAUTH_GLOB:-}"
+COMP_BIN="${WAYSHIM_COMPOSITOR_BIN:-}"
+COMP_ARGS="${WAYSHIM_COMPOSITOR_ARGS:-}"
+COMP_ENV="${WAYSHIM_COMPOSITOR_ENV:-}"
+COMP_PRELOAD="${WAYSHIM_COMPOSITOR_PRELOAD:-/usr/local/lib/libwayshim_dmabuf_preload.so}"
+COMP_DESKTOP="${WAYSHIM_XDG_CURRENT_DESKTOP:-wayland}"
+COMP_LOG="${WAYSHIM_COMPOSITOR_LOG:-/tmp/compositor.log}"
+NEED_XSAT="${WAYSHIM_NEED_XWAYLAND_SATELLITE:-0}"
+COMP_XAUTH_GLOB="${WAYSHIM_XAUTH_GLOB:-}"
 
 export XDG_CURRENT_DESKTOP="$COMP_DESKTOP"
 
@@ -119,31 +119,31 @@ setup_user_runtime_dir() {
     chmod 0700 "$rdir" 2>/dev/null || true
     chown "${uid_val}:${gid_val}" "$rdir" 2>/dev/null || true
     if [ "$user_name" = "root" ]; then
-        ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/wayland-0" "${rdir}/wayland-0"
-        ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/wayland-0.alloc" "${rdir}/wayland-0.alloc"
+        ln -sfn "${WAYSHIM_HOST_RUNTIME_DIR}/wayland-0" "${rdir}/wayland-0"
+        ln -sfn "${WAYSHIM_HOST_RUNTIME_DIR}/wayland-0.alloc" "${rdir}/wayland-0.alloc"
     else
-        ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" "${rdir}/wayland-1"
+        ln -sfn "${WAYSHIM_HOST_RUNTIME_DIR}/wayland-1" "${rdir}/wayland-1"
     fi
-    ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/pulse" "${rdir}/pulse"
+    ln -sfn "${WAYSHIM_HOST_RUNTIME_DIR}/pulse" "${rdir}/pulse"
     ln -sfn /tmp/pw-runtime/pipewire-0 "${rdir}/pipewire-0"
     ln -sfn /tmp/pw-runtime/pipewire-0-manager "${rdir}/pipewire-0-manager"
-    ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" "${rdir}/anland-clipboard.sock"
+    ln -sfn "${WAYSHIM_HOST_RUNTIME_DIR}/wayshim-clipboard.sock" "${rdir}/wayshim-clipboard.sock"
 }
 
 sync_runtime_permissions() {
     chmod 0755 /tmp/pw-runtime 2>/dev/null || true
-    chmod 0777 "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" /tmp/.X11-unix/X0 /tmp/pw-runtime/pipewire-0* 2>/dev/null || true
+    chmod 0777 "${WAYSHIM_HOST_RUNTIME_DIR}/wayland-1" /tmp/.X11-unix/X0 /tmp/pw-runtime/pipewire-0* 2>/dev/null || true
     if command -v xhost >/dev/null 2>&1 && [ -S /tmp/.X11-unix/X0 ]; then
         DISPLAY=:0 xhost +local: >/dev/null 2>&1 || true
     fi
 }
 
 ensure_session_services() {
-    if [ ! -S /tmp/dbus-anland ]; then
-        /usr/bin/dbus-daemon --session --fork --address=unix:path=/tmp/dbus-anland || true
+    if [ ! -S /tmp/dbus-wayshim ]; then
+        /usr/bin/dbus-daemon --session --fork --address=unix:path=/tmp/dbus-wayshim || true
     fi
-    mkdir -p -m 0755 /tmp/pw-runtime "${ANLAND_HOST_RUNTIME_DIR}/pulse"
-    chmod 0755 /tmp/pw-runtime "${ANLAND_HOST_RUNTIME_DIR}/pulse" 2>/dev/null || true
+    mkdir -p -m 0755 /tmp/pw-runtime "${WAYSHIM_HOST_RUNTIME_DIR}/pulse"
+    chmod 0755 /tmp/pw-runtime "${WAYSHIM_HOST_RUNTIME_DIR}/pulse" 2>/dev/null || true
     setup_user_runtime_dir root 0 0
     local home_dir user_name user_uid user_gid
     for home_dir in /home/*; do
@@ -155,26 +155,26 @@ ensure_session_services() {
     done
     if ! pgrep -x pipewire >/dev/null 2>&1; then
         /usr/bin/pipewire </dev/null >/tmp/pipewire.log 2>&1 9>&- &
-        /usr/local/bin/anland-sock-watch wait /tmp/pw-runtime pipewire-0 >/dev/null 2>&1 || true
+        /usr/local/bin/wayshim-sock-watch wait /tmp/pw-runtime pipewire-0 >/dev/null 2>&1 || true
         /usr/bin/wireplumber </dev/null >/tmp/wireplumber.log 2>&1 9>&- &
         /usr/bin/pw-metadata -n settings 0 clock.force-quantum 512 >/dev/null 2>&1 || true
     fi
     if ! pgrep -x pipewire-pulse >/dev/null 2>&1; then
-        XDG_RUNTIME_DIR="${ANLAND_HOST_RUNTIME_DIR}" /usr/bin/pipewire-pulse </dev/null >/tmp/pipewire-pulse.log 2>&1 9>&- &
+        XDG_RUNTIME_DIR="${WAYSHIM_HOST_RUNTIME_DIR}" /usr/bin/pipewire-pulse </dev/null >/tmp/pipewire-pulse.log 2>&1 9>&- &
     fi
     sync_runtime_permissions
-    if ! pgrep -f "^/usr/local/bin/anland-wayland-bridge" >/dev/null 2>&1; then
-        /usr/local/bin/anland-wayland-bridge --runtime-dir "${ANLAND_HOST_RUNTIME_DIR}" </dev/null >/tmp/anland-bridge.log 2>&1 9>&- &
+    if ! pgrep -f "^/usr/local/bin/wayshim-wayland-bridge" >/dev/null 2>&1; then
+        /usr/local/bin/wayshim-wayland-bridge --runtime-dir "${WAYSHIM_HOST_RUNTIME_DIR}" </dev/null >/tmp/wayshim-bridge.log 2>&1 9>&- &
     fi
-    if [ -x /usr/local/bin/anland-input-udev-sync ] && ! pgrep -f "^/usr/local/bin/anland-input-udev-sync" >/dev/null 2>&1; then
-        /usr/local/bin/anland-input-udev-sync </dev/null >/tmp/anland-udev-sync.log 2>&1 9>&- &
+    if [ -x /usr/local/bin/wayshim-input-udev-sync ] && ! pgrep -f "^/usr/local/bin/wayshim-input-udev-sync" >/dev/null 2>&1; then
+        /usr/local/bin/wayshim-input-udev-sync </dev/null >/tmp/wayshim-udev-sync.log 2>&1 9>&- &
     fi
     if command -v wpctl >/dev/null 2>&1; then
         (
             local wp_out spk_id mic_id
             wp_out=$(wpctl status 2>/dev/null || true)
-            spk_id=$(printf '%s\n' "$wp_out" | sed -n 's/.*[^0-9]\([0-9][0-9]*\)\.\s*Anland remote speaker.*/\1/p' | head -n 1)
-            mic_id=$(printf '%s\n' "$wp_out" | sed -n 's/.*[^0-9]\([0-9][0-9]*\)\.\s*Anland remote microphone.*/\1/p' | head -n 1)
+            spk_id=$(printf '%s\n' "$wp_out" | sed -n 's/.*[^0-9]\([0-9][0-9]*\)\.\s*Wayshim remote speaker.*/\1/p' | head -n 1)
+            mic_id=$(printf '%s\n' "$wp_out" | sed -n 's/.*[^0-9]\([0-9][0-9]*\)\.\s*Wayshim remote microphone.*/\1/p' | head -n 1)
             [ -n "$spk_id" ] && wpctl set-mute "$spk_id" 0 >/dev/null 2>&1 || true
             [ -n "$mic_id" ] && wpctl set-default "$mic_id" >/dev/null 2>&1 || true
         ) </dev/null >/dev/null 2>&1 9>&- &
@@ -194,7 +194,7 @@ build_preload_list() {
 }
 
 wait_for_socket() {
-    /usr/local/bin/anland-sock-watch "$@" </dev/null 9>&- &
+    /usr/local/bin/wayshim-sock-watch "$@" </dev/null 9>&- &
     WATCH_PID=$!
     local rc=0
     wait "$WATCH_PID" || rc=$?
@@ -236,14 +236,14 @@ grant_xhost() {
 }
 
 start_clipboard_bridge() {
-    [ -S "${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" ] || return 0
+    [ -S "${WAYSHIM_HOST_RUNTIME_DIR}/wayshim-clipboard.sock" ] || return 0
     if [ -z "$CLIP_PID" ] || ! kill -0 "$CLIP_PID" 2>/dev/null; then
         local _xauth=""
         _xauth=$(resolve_xauth || true)
         env XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-1 DISPLAY="${DISPLAY:-:0}" \
             ${_xauth:+XAUTHORITY="$_xauth"} \
-            ANLAND_CLIPBOARD_SOCKET="${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" \
-            /usr/local/bin/anland-clipboard-bridge </dev/null >/tmp/anland-clip.log 2>&1 9>&- &
+            WAYSHIM_CLIPBOARD_SOCKET="${WAYSHIM_HOST_RUNTIME_DIR}/wayshim-clipboard.sock" \
+            /usr/local/bin/wayshim-clipboard-bridge </dev/null >/tmp/wayshim-clip.log 2>&1 9>&- &
         CLIP_PID=$!
     fi
 }
@@ -251,7 +251,7 @@ start_clipboard_bridge() {
 RAPID_FAILS=0
 
 while [ "$STOP_REQUESTED" -eq 0 ]; do
-    if ! wait_for_socket wait "${ANLAND_HOST_RUNTIME_DIR}" wayland-0; then
+    if ! wait_for_socket wait "${WAYSHIM_HOST_RUNTIME_DIR}" wayland-0; then
         [ "$STOP_REQUESTED" -eq 1 ] && exit 0
         sleep 0.5
         continue
@@ -261,18 +261,18 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
     mkdir -p -m 1777 /tmp/.X11-unix 2>/dev/null || true
 
     if [ -z "$COMP_BIN" ] || [ ! -x "$COMP_BIN" ]; then
-        echo "anland-session-start: compositor binary not found: ${COMP_BIN:-<empty>} (profile=${ANLAND_COMPOSITOR})" >"$COMP_LOG"
+        echo "wayshim-session-start: compositor binary not found: ${COMP_BIN:-<empty>} (profile=${WAYSHIM_COMPOSITOR})" >"$COMP_LOG"
         sleep 2
         continue
     fi
 
-    SOCK_INO=$(stat -c %i "${ANLAND_HOST_RUNTIME_DIR}/wayland-0" 2>/dev/null || echo "")
+    SOCK_INO=$(stat -c %i "${WAYSHIM_HOST_RUNTIME_DIR}/wayland-0" 2>/dev/null || echo "")
     START_TS=$(date +%s)
 
     ACTIVE_PRELOAD=$(build_preload_list "$COMP_PRELOAD")
-    LAUNCH_ENV=(XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-0 "ANLAND_ALLOC_SOCK=${ANLAND_HOST_RUNTIME_DIR}/wayland-0.alloc")
+    LAUNCH_ENV=(XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-0 "WAYSHIM_ALLOC_SOCK=${WAYSHIM_HOST_RUNTIME_DIR}/wayland-0.alloc")
     if [ -n "$ACTIVE_PRELOAD" ]; then
-        LAUNCH_ENV+=(ANLAND_PRELOAD_ONCE=1 "LD_PRELOAD=${ACTIVE_PRELOAD}")
+        LAUNCH_ENV+=(WAYSHIM_PRELOAD_ONCE=1 "LD_PRELOAD=${ACTIVE_PRELOAD}")
     fi
     if [ -n "$COMP_ENV" ]; then
         for kv in $COMP_ENV; do
@@ -288,8 +288,8 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
     COMP_PID=$!
     tune_perf_pid "$COMP_PID"
 
-    PROXY_PID=$(pgrep -f "^/usr/local/bin/anland-wayland-proxy" 2>/dev/null | head -n 1 || true)
-    CLIP_PID=$(pgrep -f "^/usr/local/bin/anland-clipboard-bridge" 2>/dev/null | head -n 1 || true)
+    PROXY_PID=$(pgrep -f "^/usr/local/bin/wayshim-wayland-proxy" 2>/dev/null | head -n 1 || true)
+    CLIP_PID=$(pgrep -f "^/usr/local/bin/wayshim-clipboard-bridge" 2>/dev/null | head -n 1 || true)
     pkill -f "^/usr/(libexec|lib)/xdg-desktop-portal$" 2>/dev/null || true
     pkill -f "^/usr/(libexec|lib)/xdg-desktop-portal-gtk" 2>/dev/null || true
     PORTAL_BIN=""
@@ -306,30 +306,30 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
     CLIP_WATCH_PID=""
 
     if wait_for_socket wait /tmp/runtime-root wayland-1 --pid "$COMP_PID"; then
-        if [ "${ANLAND_WAYLAND_PROXY:-1}" = "1" ] && [ -x /usr/local/bin/anland-wayland-proxy ] && \
+        if [ "${WAYSHIM_WAYLAND_PROXY:-1}" = "1" ] && [ -x /usr/local/bin/wayshim-wayland-proxy ] && \
            { [ -z "$PROXY_PID" ] || ! kill -0 "$PROXY_PID" 2>/dev/null; }; then
-            rm -f "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" "${ANLAND_HOST_RUNTIME_DIR}/wayland-proxy"
-            /usr/local/bin/anland-wayland-proxy --runtime-dir "${ANLAND_HOST_RUNTIME_DIR}" --upstream /tmp/runtime-root/wayland-1 --listen "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" </dev/null >/tmp/anland-proxy.log 2>&1 9>&- &
+            rm -f "${WAYSHIM_HOST_RUNTIME_DIR}/wayland-1" "${WAYSHIM_HOST_RUNTIME_DIR}/wayland-proxy"
+            /usr/local/bin/wayshim-wayland-proxy --runtime-dir "${WAYSHIM_HOST_RUNTIME_DIR}" --upstream /tmp/runtime-root/wayland-1 --listen "${WAYSHIM_HOST_RUNTIME_DIR}/wayland-1" </dev/null >/tmp/wayshim-proxy.log 2>&1 9>&- &
             PROXY_PID=$!
-            wait_for_socket wait "${ANLAND_HOST_RUNTIME_DIR}" wayland-1 --pid "$PROXY_PID" || true
-            ln -sfn "${ANLAND_HOST_RUNTIME_DIR}/wayland-1" "${ANLAND_HOST_RUNTIME_DIR}/wayland-proxy"
+            wait_for_socket wait "${WAYSHIM_HOST_RUNTIME_DIR}" wayland-1 --pid "$PROXY_PID" || true
+            ln -sfn "${WAYSHIM_HOST_RUNTIME_DIR}/wayland-1" "${WAYSHIM_HOST_RUNTIME_DIR}/wayland-proxy"
             tune_perf_pid "$PROXY_PID"
-        elif [ "${ANLAND_WAYLAND_PROXY:-1}" != "1" ]; then
+        elif [ "${WAYSHIM_WAYLAND_PROXY:-1}" != "1" ]; then
             chmod 0755 /tmp/runtime-root 2>/dev/null || true
             chmod 0777 /tmp/runtime-root/wayland-1 2>/dev/null || true
-            ln -sfn /tmp/runtime-root/wayland-1 "${ANLAND_HOST_RUNTIME_DIR}/wayland-1"
-            ln -sfn /tmp/runtime-root/wayland-1 "${ANLAND_HOST_RUNTIME_DIR}/wayland-proxy"
+            ln -sfn /tmp/runtime-root/wayland-1 "${WAYSHIM_HOST_RUNTIME_DIR}/wayland-1"
+            ln -sfn /tmp/runtime-root/wayland-1 "${WAYSHIM_HOST_RUNTIME_DIR}/wayland-proxy"
         fi
         if [ "$NEED_XSAT" = "1" ] && [ -x /usr/local/bin/xwayland-satellite ] && \
            { [ -z "$XSAT_PID" ] || ! kill -0 "$XSAT_PID" 2>/dev/null; }; then
             XDG_RUNTIME_DIR=/tmp/runtime-root WAYLAND_DISPLAY=wayland-1 /usr/local/bin/xwayland-satellite </dev/null >/tmp/xwayland-satellite.log 2>&1 9>&- &
             XSAT_PID=$!
         fi
-        if [ -S "${ANLAND_HOST_RUNTIME_DIR}/anland-clipboard.sock" ]; then
+        if [ -S "${WAYSHIM_HOST_RUNTIME_DIR}/wayshim-clipboard.sock" ]; then
             start_clipboard_bridge
         elif [ -z "$CLIP_PID" ] || ! kill -0 "$CLIP_PID" 2>/dev/null; then
             (
-                if /usr/local/bin/anland-sock-watch wait "${ANLAND_HOST_RUNTIME_DIR}" anland-clipboard.sock --pid "$COMP_PID" >/dev/null 2>&1; then
+                if /usr/local/bin/wayshim-sock-watch wait "${WAYSHIM_HOST_RUNTIME_DIR}" wayshim-clipboard.sock --pid "$COMP_PID" >/dev/null 2>&1; then
                     start_clipboard_bridge
                 fi
             ) </dev/null >/dev/null 2>&1 9>&- &
@@ -366,7 +366,7 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
             start_clipboard_bridge
         else
             (
-                if /usr/local/bin/anland-sock-watch wait /tmp/.X11-unix X0 --pid "$COMP_PID" >/dev/null 2>&1; then
+                if /usr/local/bin/wayshim-sock-watch wait /tmp/.X11-unix X0 --pid "$COMP_PID" >/dev/null 2>&1; then
                     grant_xhost
                     start_clipboard_bridge
                 fi
@@ -375,7 +375,7 @@ while [ "$STOP_REQUESTED" -eq 0 ]; do
         fi
 
         WATCH_RC=0
-        wait_for_socket session "${ANLAND_HOST_RUNTIME_DIR}" wayland-0 "$SOCK_INO" "$COMP_PID" || WATCH_RC=$?
+        wait_for_socket session "${WAYSHIM_HOST_RUNTIME_DIR}" wayland-0 "$SOCK_INO" "$COMP_PID" || WATCH_RC=$?
         if [ "$WATCH_RC" -eq 10 ]; then
             terminate_pid "$COMP_PID"
         fi

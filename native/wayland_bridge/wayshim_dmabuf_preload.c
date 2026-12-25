@@ -32,18 +32,18 @@ static real_ioctl_fn g_real_ioctl = NULL;
 static char g_alloc_sock_path[256];
 
 __attribute__((constructor))
-static void anland_dmabuf_preload_init(void)
+static void wayshim_dmabuf_preload_init(void)
 {
     g_real_ioctl = (real_ioctl_fn)dlsym(RTLD_NEXT, "ioctl");
 
-    const char *explicit_sock = getenv("ANLAND_ALLOC_SOCK");
+    const char *explicit_sock = getenv("WAYSHIM_ALLOC_SOCK");
     if (explicit_sock && explicit_sock[0] != '\0') {
         snprintf(g_alloc_sock_path, sizeof(g_alloc_sock_path), "%s", explicit_sock);
     } else {
         const char *xdg = getenv("XDG_RUNTIME_DIR");
         const char *wld = getenv("WAYLAND_DISPLAY");
         if (!xdg || xdg[0] == '\0')
-            xdg = getenv("ANLAND_HOST_RUNTIME_DIR");
+            xdg = getenv("WAYSHIM_HOST_RUNTIME_DIR");
         if (!xdg || xdg[0] == '\0')
             xdg = "/run/user/1000";
         if (!wld || wld[0] == '\0')
@@ -54,12 +54,12 @@ static void anland_dmabuf_preload_init(void)
             snprintf(g_alloc_sock_path, sizeof(g_alloc_sock_path), "%s/%s.alloc", xdg, wld);
     }
 
-    /* Strip LD_PRELOAD when ANLAND_PRELOAD_ONCE=1 so nested compositors (Niri)
+    /* Strip LD_PRELOAD when WAYSHIM_PRELOAD_ONCE=1 so nested compositors (Niri)
      * do not inject the host-compositor shim into every child Wayland client. */
-    const char *once = getenv("ANLAND_PRELOAD_ONCE");
+    const char *once = getenv("WAYSHIM_PRELOAD_ONCE");
     if (once && strcmp(once, "1") == 0) {
         unsetenv("LD_PRELOAD");
-        unsetenv("ANLAND_PRELOAD_ONCE");
+        unsetenv("WAYSHIM_PRELOAD_ONCE");
     }
 }
 

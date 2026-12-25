@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 os.environ["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:" + os.environ.get("PATH", "")
-PID_FILE = "/tmp/anland-launcher-ui.pid"
+PID_FILE = "/tmp/wayshim-launcher-ui.pid"
 
 
 def try_toggle_existing():
@@ -187,8 +187,8 @@ def run_gtk_launcher():
         Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
     )
 
-    win = Gtk.Window(title="Anland Launcher")
-    win.set_wmclass("anland-launcher", "anland-launcher")
+    win = Gtk.Window(title="Wayshim Launcher")
+    win.set_wmclass("wayshim-launcher", "wayshim-launcher")
     win.set_default_size(700, 500)
     win.set_size_request(620, 400)
     win.set_decorated(False)
@@ -201,7 +201,7 @@ def run_gtk_launcher():
             GtkLayerShell.init_for_window(win)
             GtkLayerShell.set_layer(win, GtkLayerShell.Layer.OVERLAY)
             GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.ON_DEMAND)
-            GtkLayerShell.set_namespace(win, "anland-launcher")
+            GtkLayerShell.set_namespace(win, "wayshim-launcher")
             use_layer_shell = True
     except Exception:
         pass

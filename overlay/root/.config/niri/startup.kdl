@@ -1,6 +1,6 @@
 // Compositor startup hooks
 spawn-sh-at-startup "[ -f $HOME/.config/wallpaper ] && swaybg -i \"$(cat $HOME/.config/wallpaper)\" -m fill || true"
-// spawn-at-startup "xwayland-satellite" // niri-anland 原生已托管，避免双开冲突
+// spawn-at-startup "xwayland-satellite" // niri-wayshim 原生已托管，避免双开冲突
 spawn-at-startup "dunst"
 spawn-at-startup "wl-paste" "--type" "text" "--watch" "cliphist" "store"
 spawn-at-startup "wl-paste" "--type" "image" "--watch" "cliphist" "store"

@@ -1,6 +1,6 @@
 #define _GNU_SOURCE
-#include "anland_audio.h"
-#include "anland_camera.h"
+#include "wayshim_audio.h"
+#include "wayshim_camera.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -27,8 +27,8 @@
  *   - Discovers Android socket creation/recreation via inotify on runtime_dir.
  *   - Detects Android disconnects immediately via EPOLLRDHUP | EPOLLHUP.
  *   - Uses a one-shot timerfd ONLY if connect() races between bind() and listen().
- *   - Reuses libdisplay_producer's anland_audio.c (including on-demand mic
- *     AUDIO_MSG_MIC_START/STOP) and anland_camera.c (shared-memory hot-standby)
+ *   - Reuses libdisplay_producer's wayshim_audio.c (including on-demand mic
+ *     AUDIO_MSG_MIC_START/STOP) and wayshim_camera.c (shared-memory hot-standby)
  *     without display_daemon or legacy display_producer transport.
  */
 
@@ -134,8 +134,8 @@ static void try_connect_audio(struct bridge_ctx *b, bool *need_retry)
     }
 
     b->audio_watch_fd = fd;
-    anland_audio_set_fd(fd);
-    fprintf(stderr, "anland-bridge: connected audio -> %s\n", b->audio_sock);
+    wayshim_audio_set_fd(fd);
+    fprintf(stderr, "wayshim-bridge: connected audio -> %s\n", b->audio_sock);
 }
 
 static void try_connect_camera(struct bridge_ctx *b, bool *need_retry)
@@ -161,7 +161,7 @@ static void try_connect_camera(struct bridge_ctx *b, bool *need_retry)
     }
 
     b->cam_bootstrap_fd = fd;
-    fprintf(stderr, "anland-bridge: camera bootstrap connected -> %s\n", b->camera_sock);
+    fprintf(stderr, "wayshim-bridge: camera bootstrap connected -> %s\n", b->camera_sock);
 }
 
 static void try_connect_all(struct bridge_ctx *b)
@@ -221,7 +221,7 @@ static void handle_camera_bootstrap(struct bridge_ctx *b)
 
     if (n != (ssize_t)sizeof(num_cameras) || (msg.msg_flags & MSG_CTRUNC) ||
         num_cameras > BRIDGE_MAX_CAMERAS || n_fds != (int)(1 + num_cameras)) {
-        fprintf(stderr, "anland-bridge: invalid camera handshake (n=%zd ncam=%u nfds=%d)\n",
+        fprintf(stderr, "wayshim-bridge: invalid camera handshake (n=%zd ncam=%u nfds=%d)\n",
                 n, num_cameras, n_fds);
         for (int i = 0; i < n_fds; i++) {
             if (rx_fds[i] >= 0)
@@ -244,8 +244,8 @@ static void handle_camera_bootstrap(struct bridge_ctx *b)
         }
     }
 
-    anland_camera_set_resources(ctrl_fd, &rx_fds[1], (int)num_cameras);
-    fprintf(stderr, "anland-bridge: attached %u camera(s)\n", num_cameras);
+    wayshim_camera_set_resources(ctrl_fd, &rx_fds[1], (int)num_cameras);
+    fprintf(stderr, "wayshim-bridge: attached %u camera(s)\n", num_cameras);
 }
 
 static void drain_inotify(struct bridge_ctx *b)
@@ -298,7 +298,7 @@ int main(int argc, char **argv)
     b.enable_camera = true;
 
     const char *xdg = getenv("XDG_RUNTIME_DIR");
-    if (!xdg || xdg[0] == '\0') xdg = getenv("ANLAND_HOST_RUNTIME_DIR");
+    if (!xdg || xdg[0] == '\0') xdg = getenv("WAYSHIM_HOST_RUNTIME_DIR");
     snprintf(b.runtime_dir, sizeof(b.runtime_dir), "%s",
              (xdg && xdg[0] != '\0') ? xdg : "/run/user/1000");
 
@@ -323,9 +323,9 @@ int main(int argc, char **argv)
     }
 
     if (b.audio_sock[0] == '\0')
-        snprintf(b.audio_sock, sizeof(b.audio_sock), "%s/anland-audio.sock", b.runtime_dir);
+        snprintf(b.audio_sock, sizeof(b.audio_sock), "%s/wayshim-audio.sock", b.runtime_dir);
     if (b.camera_sock[0] == '\0')
-        snprintf(b.camera_sock, sizeof(b.camera_sock), "%s/anland-camera.sock", b.runtime_dir);
+        snprintf(b.camera_sock, sizeof(b.camera_sock), "%s/wayshim-camera.sock", b.runtime_dir);
 
     if (b.enable_audio && b.audio_sock[0] != '\0')
         derive_parent_dir(b.audio_sock, b.runtime_dir, sizeof(b.runtime_dir));
@@ -338,7 +338,7 @@ int main(int argc, char **argv)
         snprintf(lock_path, sizeof(lock_path), "/tmp/.%s.lock", abase);
         b.lock_fd = open(lock_path, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
         if (b.lock_fd >= 0 && flock(b.lock_fd, LOCK_EX | LOCK_NB) < 0) {
-            fprintf(stderr, "anland-bridge: another instance already owns %s, exiting\n",
+            fprintf(stderr, "wayshim-bridge: another instance already owns %s, exiting\n",
                     b.audio_sock);
             close(b.lock_fd);
             return 0;
@@ -358,14 +358,14 @@ int main(int argc, char **argv)
     b.ino_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     b.retry_tfd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
     if (b.epfd < 0 || b.sig_fd < 0 || b.ino_fd < 0 || b.retry_tfd < 0) {
-        fprintf(stderr, "anland-bridge: epoll/fd init failed: %s\n", strerror(errno));
+        fprintf(stderr, "wayshim-bridge: epoll/fd init failed: %s\n", strerror(errno));
         goto out;
     }
 
     b.ino_wd = inotify_add_watch(b.ino_fd, b.runtime_dir,
                                  IN_CREATE | IN_ATTRIB | IN_MOVED_TO);
     if (b.ino_wd < 0) {
-        fprintf(stderr, "anland-bridge: warning: inotify_add_watch(%s) failed: %s\n",
+        fprintf(stderr, "wayshim-bridge: warning: inotify_add_watch(%s) failed: %s\n",
                 b.runtime_dir, strerror(errno));
     }
 
@@ -387,19 +387,19 @@ int main(int argc, char **argv)
     }
 
     if (b.enable_audio) {
-        if (anland_audio_start() < 0) {
-            fprintf(stderr, "anland-bridge: anland_audio_start failed\n");
+        if (wayshim_audio_start() < 0) {
+            fprintf(stderr, "wayshim-bridge: wayshim_audio_start failed\n");
             goto out;
         }
     }
     if (b.enable_camera) {
-        if (anland_camera_start() < 0) {
-            fprintf(stderr, "anland-bridge: anland_camera_start failed\n");
+        if (wayshim_camera_start() < 0) {
+            fprintf(stderr, "wayshim-bridge: wayshim_camera_start failed\n");
             goto out;
         }
     }
 
-    fprintf(stderr, "anland-bridge: started (zero-polling epoll, dir=%s audio=%s cam=%s)\n",
+    fprintf(stderr, "wayshim-bridge: started (zero-polling epoll, dir=%s audio=%s cam=%s)\n",
             b.runtime_dir,
             b.enable_audio ? b.audio_sock : "off",
             b.enable_camera ? b.camera_sock : "off");
@@ -413,7 +413,7 @@ int main(int argc, char **argv)
         if (n < 0) {
             if (errno == EINTR)
                 continue;
-            perror("anland-bridge: epoll_wait");
+            perror("wayshim-bridge: epoll_wait");
             break;
         }
         for (int i = 0; i < n; i++) {
@@ -437,8 +437,8 @@ int main(int argc, char **argv)
             }
             case TAG_AUDIO_CONN:
                 if (mask_ev & (EPOLLRDHUP | EPOLLHUP | EPOLLERR)) {
-                    fprintf(stderr, "anland-bridge: audio socket disconnected\n");
-                    anland_audio_set_fd(-1);
+                    fprintf(stderr, "wayshim-bridge: audio socket disconnected\n");
+                    wayshim_audio_set_fd(-1);
                     close_epoll_fd(b.epfd, &b.audio_watch_fd);
                     try_connect_all(&b);
                 }
@@ -452,8 +452,8 @@ int main(int argc, char **argv)
                 break;
             case TAG_CAM_CONN:
                 if (mask_ev & (EPOLLRDHUP | EPOLLHUP | EPOLLERR)) {
-                    fprintf(stderr, "anland-bridge: camera socket disconnected\n");
-                    anland_camera_clear();
+                    fprintf(stderr, "wayshim-bridge: camera socket disconnected\n");
+                    wayshim_camera_clear();
                     close_epoll_fd(b.epfd, &b.cam_watch_fd);
                     try_connect_all(&b);
                 }
@@ -471,9 +471,9 @@ out:
     close_epoll_fd(b.epfd, &b.cam_bootstrap_fd);
     close_epoll_fd(b.epfd, &b.cam_watch_fd);
     if (b.enable_camera)
-        anland_camera_stop();
+        wayshim_camera_stop();
     if (b.enable_audio)
-        anland_audio_stop();
+        wayshim_audio_stop();
     if (b.retry_tfd >= 0)
         close(b.retry_tfd);
     if (b.ino_fd >= 0)

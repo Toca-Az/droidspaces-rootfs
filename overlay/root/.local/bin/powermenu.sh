@@ -13,7 +13,7 @@ case "$chosen" in
         elif [ -n "${SWAYSOCK:-}" ] && command -v swaymsg >/dev/null 2>&1; then
             swaymsg exit || true
         else
-            pkill -TERM -f "anland-session-start.sh" || true
+            pkill -TERM -f "wayshim-session-start.sh" || true
         fi
         ;;
 esac

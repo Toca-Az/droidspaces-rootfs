@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(anland_wayland_proxy LANGUAGES CXX)
+project(wayshim_wayland_proxy LANGUAGES CXX)
 
 include(CTest)
 
@@ -51,11 +51,11 @@ target_include_directories(wayland_proxy_core PUBLIC
 )
 target_compile_options(wayland_proxy_core PRIVATE ${WP_CXX_FLAGS})
 
-add_executable(anland-wayland-proxy
+add_executable(wayshim-wayland-proxy
     src/main.cpp
 )
-target_link_libraries(anland-wayland-proxy PRIVATE wayland_proxy_core)
-target_compile_options(anland-wayland-proxy PRIVATE ${WP_CXX_FLAGS})
+target_link_libraries(wayshim-wayland-proxy PRIVATE wayland_proxy_core)
+target_compile_options(wayshim-wayland-proxy PRIVATE ${WP_CXX_FLAGS})
 
 if(BUILD_TESTING)
     add_executable(proxy_smoke_test

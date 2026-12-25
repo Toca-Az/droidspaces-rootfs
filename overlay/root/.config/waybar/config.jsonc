@@ -75,12 +75,12 @@
         "tooltip": true
     },
     "custom/bgmgr": {
-        "exec": "/usr/local/bin/anland-bgmgr status",
+        "exec": "/usr/local/bin/wayshim-bgmgr status",
         "return-type": "json",
         "interval": 10,
         "signal": 10,
         "format": "{}",
         "tooltip": true,
-        "on-click": "/usr/local/bin/anland-bgmgr menu"
+        "on-click": "/usr/local/bin/wayshim-bgmgr menu"
     }
 }

@@ -7,7 +7,7 @@ binds {
     Mod+q repeat=false hotkey-overlay-title="关闭当前窗口" { close-window; }
     Mod+Shift+V hotkey-overlay-title="切换窗口浮动/平铺" { toggle-window-floating; }
 
-    Mod+Return hotkey-overlay-title="打开终端 (kitty)" { spawn "/usr/local/bin/anland-run" "kitty"; }
+    Mod+Return hotkey-overlay-title="打开终端 (kitty)" { spawn "/usr/local/bin/wayshim-run" "kitty"; }
 
     // Launchers & Clipboard
     Mod+d hotkey-overlay-title="打开应用启动器" { spawn-sh "~/.local/bin/launcher.sh"; }
@@ -157,7 +157,7 @@ binds {
     Mod+shift+x hotkey-overlay-title="选区截图并复制到剪贴板" { spawn "sh" "-c" "grim -g \"$(slurp)\" - | wl-copy"; }
 
     // Compatibility with original Debian13Base & Android HUD
-    Mod+T hotkey-overlay-title=null { spawn "/usr/local/bin/anland-run" "kitty"; }
+    Mod+T hotkey-overlay-title=null { spawn "/usr/local/bin/wayshim-run" "kitty"; }
     Super+Q repeat=false hotkey-overlay-title=null { close-window; }
     Super+O repeat=false hotkey-overlay-title=null { toggle-overview; }
     Super+Left hotkey-overlay-title=null { focus-column-left; }

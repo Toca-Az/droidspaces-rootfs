@@ -21,7 +21,7 @@ jobs:
   build-runtime:
     runs-on: ubuntu-24.04-arm
     steps:
-      - name: Checkout anland-container-runtime
+      - name: Checkout wayshim-container-runtime
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -36,7 +36,7 @@ jobs:
 
       - name: Build, test, and package (.deb + .tar.gz)
         env:
-          ANLAND_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          WAYSHIM_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           bash packaging/build.sh
 
@@ -53,14 +53,14 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || inputs.build_compositor == true
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build Toca-Az/niri (anland branch)
+      - name: Build Toca-Az/niri (wayshim branch)
         if: startsWith(github.ref, 'refs/tags/v') || inputs.build_compositor == true
         run: |
           git clone --depth 1 --branch anland https://github.com/Toca-Az/niri.git /tmp/niri
           cargo build --manifest-path /tmp/niri/Cargo.toml --release
           mkdir -p /tmp/niri-pkg/usr/local/bin
           install -m 0755 /tmp/niri/target/release/niri /tmp/niri-pkg/usr/local/bin/niri
-          tar -C /tmp/niri-pkg -czf dist/niri-anland-arm64.tar.gz .
+          tar -C /tmp/niri-pkg -czf dist/niri-wayshim-arm64.tar.gz .
 
       - name: Build Supreeeme/xwayland-satellite
         if: startsWith(github.ref, 'refs/tags/v') || inputs.build_compositor == true
@@ -74,7 +74,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: anland-niri-runtime-arm64
+          name: wayshim-niri-runtime-arm64
           path: dist/*
 
       - name: Publish GitHub Release

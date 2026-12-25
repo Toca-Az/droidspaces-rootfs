@@ -13,7 +13,7 @@
 #include <unistd.h>
 #include <wayland-client.h>
 
-#ifdef ANLAND_HAVE_X11_CLIPBOARD
+#ifdef WAYSHIM_HAVE_X11_CLIPBOARD
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/extensions/Xfixes.h>
@@ -74,7 +74,7 @@ struct app_state {
     char *last_from_niri;
     size_t last_from_niri_len;
 
-#ifdef ANLAND_HAVE_X11_CLIPBOARD
+#ifdef WAYSHIM_HAVE_X11_CLIPBOARD
     Display *xdpy;
     Window xwin;
     int xfixes_ev_base;
@@ -218,12 +218,12 @@ static void publish_desktop_clipboard(struct app_state *st, char *text, size_t l
     st->last_from_android_len = 0;
 
     if (send_frame_to_android(st, text, len)) {
-        fprintf(stderr, "anland-clipboard-bridge: niri->android (%zu bytes)\n", len);
+        fprintf(stderr, "wayshim-clipboard-bridge: niri->android (%zu bytes)\n", len);
         fflush(stderr);
     }
 }
 
-#ifdef ANLAND_HAVE_X11_CLIPBOARD
+#ifdef WAYSHIM_HAVE_X11_CLIPBOARD
 static void set_x11_selection(struct app_state *st) {
     if (!st->xdpy || st->xwin == None) return;
     XSetSelectionOwner(st->xdpy, st->atom_clipboard, st->xwin, CurrentTime);
@@ -232,7 +232,7 @@ static void set_x11_selection(struct app_state *st) {
 #endif
 
 static void set_niri_selection(struct app_state *st, const char *utf8, size_t len) {
-#ifdef ANLAND_HAVE_X11_CLIPBOARD
+#ifdef WAYSHIM_HAVE_X11_CLIPBOARD
     if (st->xdpy) {
         (void)utf8;
         (void)len;
@@ -602,14 +602,14 @@ static bool handle_sock_readable(struct app_state *st) {
             st->rx_got = 0;
 
             set_niri_selection(st, st->last_from_android, st->last_from_android_len);
-            fprintf(stderr, "anland-clipboard-bridge: android->niri (%zu bytes)\n",
+            fprintf(stderr, "wayshim-clipboard-bridge: android->niri (%zu bytes)\n",
                     st->last_from_android_len);
             fflush(stderr);
         }
     }
 }
 
-#ifdef ANLAND_HAVE_X11_CLIPBOARD
+#ifdef WAYSHIM_HAVE_X11_CLIPBOARD
 static void handle_x11_selection_request(struct app_state *st, const XSelectionRequestEvent *req) {
     XSelectionEvent resp;
     memset(&resp, 0, sizeof(resp));
@@ -692,12 +692,12 @@ static int run_x11_bridge(struct app_state *st, const char *sock_path) {
     if (!disp || disp[0] == '\0') disp = ":0";
     st->xdpy = XOpenDisplay(disp);
     if (!st->xdpy) {
-        fprintf(stderr, "anland-clipboard-bridge: XOpenDisplay(%s) failed\n", disp);
+        fprintf(stderr, "wayshim-clipboard-bridge: XOpenDisplay(%s) failed\n", disp);
         return 1;
     }
     int xfixes_err = 0;
     if (!XFixesQueryExtension(st->xdpy, &st->xfixes_ev_base, &xfixes_err)) {
-        fprintf(stderr, "anland-clipboard-bridge: XFixes unavailable on %s\n", disp);
+        fprintf(stderr, "wayshim-clipboard-bridge: XFixes unavailable on %s\n", disp);
         XCloseDisplay(st->xdpy);
         st->xdpy = NULL;
         return 1;
@@ -710,7 +710,7 @@ static int run_x11_bridge(struct app_state *st, const char *sock_path) {
     st->atom_text_plain_utf8 = XInternAtom(st->xdpy, "text/plain;charset=utf-8", False);
     st->atom_text_plain = XInternAtom(st->xdpy, "text/plain", False);
     st->atom_incr = XInternAtom(st->xdpy, "INCR", False);
-    st->atom_prop = XInternAtom(st->xdpy, "ANLAND_CLIPBOARD", False);
+    st->atom_prop = XInternAtom(st->xdpy, "WAYSHIM_CLIPBOARD", False);
 
     XFixesSelectSelectionInput(st->xdpy, st->xwin, st->atom_clipboard,
                                XFixesSetSelectionOwnerNotifyMask);
@@ -718,7 +718,7 @@ static int run_x11_bridge(struct app_state *st, const char *sock_path) {
 
     st->sock_fd = connect_unix_socket(sock_path);
     if (st->sock_fd < 0) {
-        fprintf(stderr, "anland-clipboard-bridge: failed to connect %s: %s\n",
+        fprintf(stderr, "wayshim-clipboard-bridge: failed to connect %s: %s\n",
                 sock_path, strerror(errno));
         XDestroyWindow(st->xdpy, st->xwin);
         XCloseDisplay(st->xdpy);
@@ -726,7 +726,7 @@ static int run_x11_bridge(struct app_state *st, const char *sock_path) {
         return 1;
     }
 
-    fprintf(stderr, "anland-clipboard-bridge: connected %s <-> X11 %s (XFixes)\n",
+    fprintf(stderr, "wayshim-clipboard-bridge: connected %s <-> X11 %s (XFixes)\n",
             sock_path, disp);
     fflush(stderr);
 
@@ -788,13 +788,13 @@ int main(int argc, char **argv) {
 
     const char *wl_name = getenv("WAYLAND_DISPLAY");
     if (!wl_name || wl_name[0] == '\0') wl_name = "wayland-1";
-    const char *sock_path = getenv("ANLAND_CLIPBOARD_SOCKET");
+    const char *sock_path = getenv("WAYSHIM_CLIPBOARD_SOCKET");
     char sock_buf[256];
     if (!sock_path || sock_path[0] == '\0') {
-        const char *rt = getenv("ANLAND_HOST_RUNTIME_DIR");
+        const char *rt = getenv("WAYSHIM_HOST_RUNTIME_DIR");
         if (!rt || rt[0] == '\0') rt = getenv("XDG_RUNTIME_DIR");
         if (!rt || rt[0] == '\0') rt = "/run/user/1000";
-        snprintf(sock_buf, sizeof(sock_buf), "%s/anland-clipboard.sock", rt);
+        snprintf(sock_buf, sizeof(sock_buf), "%s/wayshim-clipboard.sock", rt);
         sock_path = sock_buf;
     }
 
@@ -805,7 +805,7 @@ int main(int argc, char **argv) {
 
     st.dpy = wl_display_connect(wl_name);
     if (!st.dpy) {
-        fprintf(stderr, "anland-clipboard-bridge: failed to connect %s\n", wl_name);
+        fprintf(stderr, "wayshim-clipboard-bridge: failed to connect %s\n", wl_name);
         return 1;
     }
     st.reg = wl_display_get_registry(st.dpy);
@@ -819,10 +819,10 @@ int main(int argc, char **argv) {
         st.seat = NULL;
         st.reg = NULL;
         st.dpy = NULL;
-#ifdef ANLAND_HAVE_X11_CLIPBOARD
+#ifdef WAYSHIM_HAVE_X11_CLIPBOARD
         return run_x11_bridge(&st, sock_path);
 #else
-        fprintf(stderr, "anland-clipboard-bridge: missing globals ext_mgr/wlr_mgr\n");
+        fprintf(stderr, "wayshim-clipboard-bridge: missing globals ext_mgr/wlr_mgr\n");
         return 1;
 #endif
     }
@@ -839,13 +839,13 @@ int main(int argc, char **argv) {
 
     st.sock_fd = connect_unix_socket(sock_path);
     if (st.sock_fd < 0) {
-        fprintf(stderr, "anland-clipboard-bridge: failed to connect %s: %s\n",
+        fprintf(stderr, "wayshim-clipboard-bridge: failed to connect %s: %s\n",
                 sock_path, strerror(errno));
         wl_display_disconnect(st.dpy);
         return 1;
     }
 
-    fprintf(stderr, "anland-clipboard-bridge: connected %s <-> %s (%s)\n",
+    fprintf(stderr, "wayshim-clipboard-bridge: connected %s <-> %s (%s)\n",
             sock_path, wl_name, st.use_wlr ? "zwlr_data_control_v1" : "ext_data_control_v1");
     fflush(stderr);
 

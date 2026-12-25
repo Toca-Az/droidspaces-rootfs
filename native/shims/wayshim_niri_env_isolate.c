@@ -26,12 +26,12 @@ static bool should_strip_env_entry(const char *entry)
     if (!entry)
         return false;
     return strncmp(entry, "FD_MESA_DEBUG=", 14) == 0 ||
-           strncmp(entry, "ANLAND_PRELOAD_ONCE=", 20) == 0 ||
-           strncmp(entry, "ANLAND_CHILD_PRELOAD=", 21) == 0;
+           strncmp(entry, "WAYSHIM_PRELOAD_ONCE=", 20) == 0 ||
+           strncmp(entry, "WAYSHIM_CHILD_PRELOAD=", 21) == 0;
 }
 
 /*
- * Parse ANLAND_CHILD_PRELOAD="<target_basename>:<preload_lib_path>".
+ * Parse WAYSHIM_CHILD_PRELOAD="<target_basename>:<preload_lib_path>".
  * Returns the library path if `target` matches <target_basename> and the
  * library is readable; otherwise returns NULL.
  */
@@ -39,7 +39,7 @@ static const char *match_child_preload(const char *target)
 {
     if (!target)
         return NULL;
-    const char *spec = getenv("ANLAND_CHILD_PRELOAD");
+    const char *spec = getenv("WAYSHIM_CHILD_PRELOAD");
     if (!spec || !*spec)
         return NULL;
     const char *sep = strchr(spec, ':');

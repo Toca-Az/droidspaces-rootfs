@@ -1,5 +1,5 @@
 // Zero-polling Unix socket & compositor lifecycle watcher using inotify + pidfd_open.
-// Replaces shell sleep/stat/kill-0 polling loops in anland-session-start.sh.
+// Replaces shell sleep/stat/kill-0 polling loops in wayshim-session-start.sh.
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -132,19 +132,19 @@ static int drain_inotify_match(int ifd, const char *target_name, bool *dir_gone)
 static int cmd_wait(const char *dir, const char *name, bool has_pid, pid_t pid) {
     char path[PATH_MAX];
     if (build_path(path, sizeof(path), dir, name) != 0) {
-        fprintf(stderr, "anland-sock-watch: path too long\n");
+        fprintf(stderr, "wayshim-sock-watch: path too long\n");
         return 1;
     }
 
     int ifd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     if (ifd < 0) {
-        perror("anland-sock-watch: inotify_init1");
+        perror("wayshim-sock-watch: inotify_init1");
         return 1;
     }
 
     int wd = inotify_add_watch(ifd, dir, IN_CREATE | IN_MOVED_TO | IN_ATTRIB | IN_DELETE_SELF | IN_MOVE_SELF);
     if (wd < 0) {
-        perror("anland-sock-watch: inotify_add_watch");
+        perror("wayshim-sock-watch: inotify_add_watch");
         close(ifd);
         return 1;
     }
@@ -155,7 +155,7 @@ static int cmd_wait(const char *dir, const char *name, bool has_pid, pid_t pid) 
         if (pfd < 0) {
             int rc = (errno == ESRCH) ? 2 : 1;
             if (rc == 1) {
-                perror("anland-sock-watch: pidfd_open");
+                perror("wayshim-sock-watch: pidfd_open");
             }
             close(ifd);
             return rc;
@@ -192,7 +192,7 @@ static int cmd_wait(const char *dir, const char *name, bool has_pid, pid_t pid) 
             if (errno == EINTR) {
                 continue;
             }
-            perror("anland-sock-watch: poll");
+            perror("wayshim-sock-watch: poll");
             if (pfd >= 0) close(pfd);
             close(ifd);
             return 1;
@@ -229,13 +229,13 @@ static int cmd_wait(const char *dir, const char *name, bool has_pid, pid_t pid) 
 static int cmd_session(const char *dir, const char *name, uint64_t expected_ino, pid_t pid) {
     char path[PATH_MAX];
     if (build_path(path, sizeof(path), dir, name) != 0) {
-        fprintf(stderr, "anland-sock-watch: path too long\n");
+        fprintf(stderr, "wayshim-sock-watch: path too long\n");
         return 1;
     }
 
     int ifd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     if (ifd < 0) {
-        perror("anland-sock-watch: inotify_init1");
+        perror("wayshim-sock-watch: inotify_init1");
         return 1;
     }
 
@@ -243,7 +243,7 @@ static int cmd_session(const char *dir, const char *name, uint64_t expected_ino,
         ifd, dir,
         IN_DELETE | IN_MOVED_FROM | IN_CREATE | IN_MOVED_TO | IN_ATTRIB | IN_DELETE_SELF | IN_MOVE_SELF);
     if (wd < 0) {
-        perror("anland-sock-watch: inotify_add_watch");
+        perror("wayshim-sock-watch: inotify_add_watch");
         close(ifd);
         return 1;
     }
@@ -252,7 +252,7 @@ static int cmd_session(const char *dir, const char *name, uint64_t expected_ino,
     if (pfd < 0) {
         int rc = (errno == ESRCH) ? 0 : 1;
         if (rc == 1) {
-            perror("anland-sock-watch: pidfd_open");
+            perror("wayshim-sock-watch: pidfd_open");
         }
         close(ifd);
         return rc;
@@ -285,7 +285,7 @@ static int cmd_session(const char *dir, const char *name, uint64_t expected_ino,
             if (errno == EINTR) {
                 continue;
             }
-            perror("anland-sock-watch: poll");
+            perror("wayshim-sock-watch: poll");
             close(pfd);
             close(ifd);
             return 1;
@@ -325,8 +325,8 @@ static int cmd_session(const char *dir, const char *name, uint64_t expected_ino,
 static void usage(void) {
     fprintf(stderr,
             "Usage:\n"
-            "  anland-sock-watch wait <dir> <name> [--pid <pid>]\n"
-            "  anland-sock-watch session <dir> <name> <expected_ino> <pid>\n");
+            "  wayshim-sock-watch wait <dir> <name> [--pid <pid>]\n"
+            "  wayshim-sock-watch session <dir> <name> <expected_ino> <pid>\n");
 }
 
 int main(int argc, char **argv) {
